@@ -1,0 +1,7 @@
+node_modules/
+dist/
+dist-single/
+.DS_Store
+dist-lion/
+# 案や没案の絵。このMacにだけ残す
+board/

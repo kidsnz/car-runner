@@ -1,0 +1,21 @@
+{
+  "name": "car-runner",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "phone": "vite build && node scripts/phone.mjs",
+    "build": "vite build",
+    "build:single": "vite build --mode single",
+    "build:lion": "vite build --mode lion",
+    "test": "node --test \"tests/*.test.js\""
+  },
+  "dependencies": {
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "vite": "8.4.6",
+    "vite-plugin-singlefile": "2.3.4"
+  }
+}
