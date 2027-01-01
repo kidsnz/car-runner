@@ -237,7 +237,7 @@ export function createTestView(scene) {
   const petals = flakes(PETALS, new THREE.CircleGeometry(0.2, 5).scale(1, 0.65, 1), ['#ffa9cb', '#ffc6dd', '#ff8fba']);
 
   // 昇降口
-  const gate = group(hall), D = doorShapes(); gate.position.x = DOOR.x; add(gate, D.yard, clear); add(gate, D.frame, paint);
+  const gate = group(hall), D = doorShapes(); gate.position.x = DOOR.x; const outside = clear.clone(); add(gate, D.yard, outside); add(gate, D.frame, paint);
   const glass = flat({ vertexColors: true, transparent: true, opacity: 0.42, depthWrite: false });
   const leaves = [-1, 1].map((s) => { const g = group(gate); g.position.x = s * (DOOR.w / 2 - 0.17); g.scale.x = -s; add(g, D.leaf, paint); add(g, D.glass, glass); return { g, s }; });
   const chain = add(gate, D.chain, paint), lock = add(gate, D.lock, paint), only = add(gate, plate(1.9, 1.9, PLATE), ink);
@@ -293,6 +293,7 @@ export function createTestView(scene) {
     const dist = run.dist(), d = DOOR.first + DOOR.every * Math.max(0, Math.ceil((dist - 14 - DOOR.first) / DOOR.every)), away = d - dist;
     if (!seen(gate, away < FAR)) { petals.visible = false; return; }
     gate.position.z = -away;
+    outside.color.set(run.night ? '#46549c' : '#ffffff'); glass.color.set(run.night ? '#5a6ab8' : '#ffffff'); beam.material.color.set(run.night ? '#5f7cff' : '#ffffff'); petals.material.color.set(run.night ? '#9a90e8' : '#ffffff'); // 夜は月明かり
     const g = run.gates?.find((q) => Math.abs(q.d - d) < 1), s = g?.boom ? run.t - g.boom : -1, on = s >= 0, k = Math.max(0, s);
     const swing = on ? Math.min(1.5, 1.47 * (1 - Math.exp(-s * 13) * Math.cos(s * 15))) : 0; // バーンと開いて、少しはね返る
     for (const { g: leaf, s: side } of leaves) leaf.rotation.y = -side * swing;

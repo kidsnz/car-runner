@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { COOLDOWN, onGrid, stateIndex, survivable } from '../src/planner.js';
-import { CHALK, DOOR, SUBJECTS, WHO, SchoolRun } from '../src/school-run.js';
+import { CHALK, DOOR, HOME, MYSTERY, NIGHT, SUBJECTS, WHO, SchoolRun } from '../src/school-run.js';
 import { CUT } from '../src/shortcut-run.js';
 import { COURSES, TimeAttack, formatTime } from '../src/timeattack.js';
 
@@ -143,4 +143,103 @@ test('学校：チョークが飛ぶ間は、助ける人が出ない。それ�
     for (const q of sets) if (q.kind === 'chalk') for (const o of items.values()) assert.ok(o.ta <= q.beats[0].open - 0.3 || o.ta >= Math.max(...q.beats.map((b) => b.ta)) + 0.6);
   }
   console.log(`助ける人 ${n} 人（60秒×20回）`); assert.ok(n > 60);
+});
+
+// 20万点の少し手前から走らせる
+const late = (s, { take = false, items = true, jumpy = false, sec = 60, fair = true } = {}) => {
+  const run = new SchoolRun({ seed: s, items, fair }); run.skipTo(150 + (s * 7) % 90, HOME.at - 100 - (s * 389) % 4000);
+  const go = pilot(run, { take }), ev = [], sets = new Set(), T0 = run.t; let score = null;
+  while (run.t < T0 + sec && !run.over) { go(); if (jumpy && run.gauge >= 1) run.jump(); run.step(DT); for (const e of run.takeEvents()) { if (e.type === 'home') score = run.score; ev.push({ ...e, at: run.t }); } for (const q of run.sets) sets.add(q); }
+  return { run, ev, sets: [...sets], score };
+};
+for (const part of [0, 1, 2, 3]) test(`下校${part}：20万点を超えるとラッシュが来て、すき間を抜ければ当たらない`, () => {
+  const N = 15, wait = [], near = []; let died = 0, rush = 0, free = [0, 0, 0], won = 0, lone = 0, off = 0, where = {};
+  for (let s = 1 + part * N; s <= (part + 1) * N; s++) {
+    for (const opt of [{ jumpy: s % 2 === 1 }, { items: false }, { take: true }]) {
+      const { run, ev, sets, score } = late(s, opt); died += run.over;
+      for (const e of ev) if (e.type === 'crash') where[e.o.type] = (where[e.o.type] || 0) + 1;
+      const bell = ev.filter((e) => e.type === 'home'); assert.equal(bell.length, 1); assert.ok(score >= HOME.at);
+      const list = sets.filter((q) => q.kind === 'rush'); rush += list.length; assert.ok(list.length, `seed ${s}`);
+      if (!run.over) wait.push(list[0].beats[0].ta - bell[0].at);
+      won += ev.filter((e) => e.type === 'survive' && e.kind === 'rush').length;
+      for (const q of list) for (const b of q.beats) { if (b.gap >= 0) free[b.gap]++; else lone++; assert.ok(b.list.length < 3); for (const o of b.list) assert.ok(o.tHit - o.tSee > 2, `見えてから ${(o.tHit - o.tSee).toFixed(2)}`); }
+    }
+    off += late(s, { fair: false, items: false }).run.over;
+  }
+  console.log(`事故 ${died}/${N * 3}${JSON.stringify(where)}・先読みなし ${off}/${N}　ラッシュ ${rush}回・突破 ${won}・すき間 左${free[0]} 中${free[1]} 右${free[2]}・遅れた子 ${lone}　チャイムから ${Math.min(...wait).toFixed(1)}〜${Math.max(...wait).toFixed(1)}秒`);
+  assert.equal(died, 0); assert.ok(Math.max(...wait) < 16); assert.ok(Math.min(...free) > 20);
+});
+
+test('下校：動かないと当たる。20万点より前とタイムアタックでは起きない', () => {
+  let still = 0, n = 0;
+  for (let s = 1; s <= 30; s++) { const run = new SchoolRun({ seed: s, items: false }); run.skipTo(200, HOME.at - 50); run.from = run.to = s % 3; n++; while (run.t < 225 && !run.over) { for (const o of run.obstacles) if (o.type !== 'crowd') o.graceUntil = Infinity; run.wigs = []; run.step(DT); } still += run.over; }
+  for (let s = 1; s <= 10; s++) assert.ok(play(s).ev.every((e) => e.type !== 'home'));
+  for (const course of COURSES) { const ta = new TimeAttack({ course, school: true }); ta.run.bank = HOME.at * 2; ta.run.safe = true; ta.run.safeFrom = Infinity; for (let i = 0; i < 1200; i++) ta.run.step(DT); assert.ok(!ta.run.home); }
+  console.log(`動かなければ当たる ${still}/${n}`); assert.ok(still > n * 0.9);
+});
+
+for (const part of [0, 1, 2, 3]) test(`下校の合図${part}：どんな瞬間にチャイムが鳴っても当たらない（はじめから走る・近道も通る）`, () => {
+  const N = 12, keep = HOME.at, wait = [], during = {}; let died = 0, cuts = 0, missed = 0;
+  try {
+    for (let s = 1 + part * N; s <= (part + 1) * N; s++) for (const take of [true, false]) {
+      HOME.at = 300 + (s * 1699 + (take ? 800 : 0)) % 9000; // 早く鳴らして、0点のテスト・校庭・授業などと重ねる
+      const run = new SchoolRun({ seed: s * 7 }), go = pilot(run, { take }); let bell = null, first = null;
+      while (run.t < 75 && !run.over) {
+        const was = run.sets?.find((q) => q.start < run.t && q.beats.at(-1).end > run.t)?.kind ?? (run.next && run.next.tE - run.t < 8 ? '0点' : 'なし');
+        go(); run.step(DT);
+        for (const e of run.takeEvents()) { if (e.type === 'home') { bell = run.t; during[was] = (during[was] || 0) + 1; assert.ok(!run.inside); } if (e.type === 'enter') cuts++; if (e.type === 'event' && e.kind === 'rush') first ??= run.t; }
+      }
+      died += run.over; if (bell !== null && bell < 50) { if (first === null) missed++; else wait.push(first - bell); }
+    }
+  } finally { HOME.at = keep; }
+  console.log(`事故 ${died}/${N * 2}　鳴った時 ${JSON.stringify(during)}　近道 ${cuts}回　見えるまで ${Math.min(...wait).toFixed(1)}〜${Math.max(...wait).toFixed(1)}秒　来なかった ${missed}`);
+  assert.equal(died, 0); assert.equal(missed, 0); assert.ok(Math.max(...wait) < 9);
+});
+
+// 夜の学校：25万点の少し手前から。時計の速さ（pace）は step の外なので、先読みの検査は時計の上で行う
+const nightRun = (s, { sec = 75, items = true, fair = true, jumpy = false, take = false, only } = {}) => {
+  const run = new SchoolRun({ seed: s, items, fair }); run.nightOnly = only; run.skipTo(170 + (s * 11) % 120, NIGHT.at - 50 - (s * 389) % 2500, true);
+  const go = pilot(run, { take }), ev = [], sets = new Set(), T0 = run.t; let score = null;
+  while (run.t < T0 + sec && !run.over) { go(); if (jumpy && run.gauge >= 1) run.jump(); run.step(DT); for (const e of run.takeEvents()) { if (e.type === 'night') score = run.score; ev.push({ ...e, at: run.t }); } for (const q of run.sets) sets.add(q); }
+  return { run, ev, sets: [...sets], score };
+};
+for (const part of [0, 1, 2, 3]) test(`夜${part}：25万点で七不思議が始まり、超ハードでも必ず避けられる`, () => {
+  const N = 12, kinds = {}, where = {}, warnT = {}; let died = 0, off = 0, solved = 0, cuts = 0, best = 0;
+  for (let s = 1 + part * N; s <= (part + 1) * N; s++) {
+    for (const opt of [{ jumpy: s % 2 === 1 }, { items: false }, { take: true }]) {
+      const { run, ev, sets, score } = nightRun(s, opt); died += run.over; assert.equal(ev.filter((e) => e.type === 'night').length, 1); assert.ok(score >= NIGHT.at);
+      for (const e of ev) { if (e.type === 'crash') where[e.o.type] = (where[e.o.type] || 0) + 1; if (e.type === 'solved') solved++; if (e.type === 'enter') cuts++; }
+      best = Math.max(best, run.found);
+      for (const q of sets) if (q.mystery) { kinds[q.kind] = (kinds[q.kind] || 0) + 1; for (const b of q.beats) { assert.ok(b.list.length < 3); for (const o of b.list) warnT[q.kind] = Math.min(warnT[q.kind] ?? 9, o.tHit - Math.max(o.tSee, o.slide ? o.slide.at : b.door || q.beats[0].form === 'drop' ? b.open : 0)); } }
+    }
+    off += nightRun(s, { fair: false, items: false }).run.over;
+  }
+  console.log(`事故 ${died}/${N * 3}${JSON.stringify(where)}・先読みなし ${off}/${N}　${JSON.stringify(kinds)}　七つ全部 ${solved}回・近道 ${cuts}回　気づいてから最短（時計の秒） ${Object.entries(warnT).map(([k, v]) => k + v.toFixed(2)).join(' ')}`);
+  assert.equal(died, 0); for (const m of MYSTERY) assert.ok(kinds[m.id] > 3, m.id);
+});
+test('夜：動かないと、どの不思議でも当たる。速さは1つ越えるごとに上がる', () => {
+  const hit = {};
+  MYSTERY.forEach((m, only) => { for (let s = 1; s <= 9; s++) {
+    const run = new SchoolRun({ seed: s, items: false }); run.nightOnly = only; run.skipTo(200, NIGHT.at - 20, true); run.from = run.to = s % 3;
+    while (run.t < 225 && !run.over) { for (const o of run.obstacles) if (o.type !== m.id) o.graceUntil = Infinity; run.step(DT); } hit[m.id] = (hit[m.id] || 0) + run.over;
+  } });
+  console.log('動かないと当たる（9回中）', JSON.stringify(hit)); for (const m of MYSTERY) assert.ok(hit[m.id] >= 8, m.id);
+  const run = new SchoolRun({ seed: 1 }); assert.equal(run.haste, 1); run.skipTo(200, NIGHT.at, true); run.step(DT); assert.equal(run.haste, NIGHT.pace); run.found = 7; assert.ok(run.haste > NIGHT.pace && run.haste <= NIGHT.max);
+});
+for (const part of [0, 1, 2]) test(`夜の入り${part}：はじめから走って、下校 → 夜と続いても当たらない`, () => {
+  const N = 8, a = HOME.at, b = NIGHT.at; let died = 0, nights = 0, early = 0, cuts = 0; const gap = [];
+  try {
+    for (let s = 1 + part * N; s <= (part + 1) * N; s++) for (const take of [true, false]) {
+      HOME.at = 200 + (s * 977) % 4000; NIGHT.at = HOME.at + (s % 3 ? (s * 1301) % 6000 : 0); // 一気に両方を超える場合も
+      const run = new SchoolRun({ seed: s * 13 }), go = pilot(run, { take }); let rushed = false, at = null, first = null;
+      while (run.t < 95 && !run.over) { go(); run.step(DT); for (const e of run.takeEvents()) {
+        if (e.type === 'survive' && e.kind === 'rush') rushed = true; if (e.type === 'enter') cuts++;
+        if (e.type === 'night') { nights++; at = run.t; assert.ok(!run.inside); if (!run.rushed) early++; }
+        if (e.type === 'event' && e.mystery && at !== null) first ??= run.t - at;
+      } }
+      died += run.over; if (first !== null) gap.push(first);
+    }
+  } finally { HOME.at = a; NIGHT.at = b; }
+  console.log(`事故 ${died}/${N * 2}　夜になった ${nights}回・近道 ${cuts}回・最初の不思議まで ${Math.min(...gap).toFixed(1)}〜${Math.max(...gap).toFixed(1)}秒`);
+  assert.equal(died, 0); assert.ok(nights > N); assert.equal(early, 0);
 });

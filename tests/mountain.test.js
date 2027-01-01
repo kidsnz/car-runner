@@ -5,13 +5,14 @@ import { CFG } from '../src/config.js';
 import { LOOP } from '../src/bend.js';
 import { clearance, sight } from '../src/sight.js';
 import { mountain } from '../src/stages/mountain.js';
+import { river } from '../src/stages/river.js';
 import { volcano } from '../src/stages/volcano.js';
 
 const ROAD = CFG.laneW * 1.5 + 1.2, NEED = 126; // 105 m 見えれば避けられる ＋ 気づくまでの 0.35 秒ぶん
 const half = (fov, aspect) => Math.atan(Math.tan(fov * Math.PI / 360) * aspect);
 
-for (const stage of [mountain, volcano]) {
-const what = stage === mountain ? '山' : '火山';
+for (const stage of [mountain, volcano, river]) {
+const what = stage === mountain ? '山' : stage === river ? '川' : '火山';
 test(`${what}：坂の頂上でも、スマホの狭い画面でも、先が見える`, () => {
   const w = sight(stage.path, { wall: 1e9, half: half(66, 500 / 980) });
   console.log(`${what} いちばん見えにくい所：坂 ${w.crest} m・画面の端 ${w.edge} m`);

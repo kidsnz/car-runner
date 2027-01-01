@@ -12,7 +12,7 @@ const byTime = (a, b) => a.time - b.time;
 export function planOf(run) {
   const n = (v) => Math.round(v * 20), rows = [
     [run.goal, run.cfg.v0, run.cfg.vMax, run.cfg.rampTime],
-    ...run.obstacles.map((o) => [o.type, o.lane, n(o.ta), o.slide ? n(o.slide.at) : 0]),
+    ...run.obstacles.map((o) => [o.type, o.lane, n(o.ta), o.slide ? n(o.slide.at) : 0, ...(o.cells ? [o.cells.join('')] : [])]),
     ...run.items.map((i) => [i.type, i.lane, n(i.ta)]),
   ];
   let h = 0;

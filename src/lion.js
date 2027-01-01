@@ -117,7 +117,7 @@ function seeded(a) {
 // 1つの部品を作る：なめらかな体 + タオル地の粒 + 縮れた房
 // nubs = 粒の数、tufts = 房の数、grainSize = 粒の大きさ、light = ゲーム用の軽い作り
 const WHOLE = [[-0.62, -0.04, -0.95], [1.24, 1.98, 1.85]];
-function buildPart({ dist, partAt, box = WHOLE, cell, nubs, tufts, grainSize = 1, light = false }) {
+function buildPart({ dist, partAt, box = WHOLE, cell, nubs, tufts, grainSize = 1, light = false, tuftSize = 1 }) {
   const group = new THREE.Group(), rnd = seeded(8), normalAt = normalOf(dist);
   const cloth = clothFor(light);
   const tint = Object.fromEntries(Object.entries(COLORS).map(([k, c]) => [k, new THREE.Color(c)]));
@@ -185,7 +185,7 @@ function buildPart({ dist, partAt, box = WHOLE, cell, nubs, tufts, grainSize = 1
       const t = i / 6, a = from + t * speed;
       return V((Math.cos(a) - Math.cos(from)) * r, t * 1.1 - 0.1, (Math.sin(a) - Math.sin(from)) * r);
     }));
-    return new THREE.TubeGeometry(curve, light ? 5 : 9, light ? 0.2 : 0.14, light ? 3 : 4, false);
+    return new THREE.TubeGeometry(curve, tuftSize > 1 ? 3 : light ? 5 : 9, light ? 0.2 : 0.14, light ? 3 : 4, false);
   });
   const locks = shapes.map(() => []);
   for (let i = 0, made = 0; made < tufts && i < tufts * 12; i++) {
@@ -195,7 +195,7 @@ function buildPart({ dist, partAt, box = WHOLE, cell, nubs, tufts, grainSize = 1
     const n = normalAt(at), tail = at.z < -0.7;
     const way = (tail ? V(0.15, 0.05, -1.02).sub(at) : n.clone().multiplyScalar(0.55).add(V(0, -0.45, -0.3)).add(V(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).multiplyScalar(1.3))).normalize();
     turn.setFromUnitVectors(UP, way).multiply(spin.setFromAxisAngle(UP, rnd() * 6.3));
-    const fat = light && !tail ? 1.7 : 1, len = fat * (tail ? 0.11 : 0.062) * (0.7 + rnd() * 0.6);
+    const fat = (light && !tail ? 1.7 : 1) * tuftSize, len = fat * (tail ? 0.11 : 0.062) * (0.7 + rnd() * 0.6);
     locks[i % 6].push([
       new THREE.Matrix4().compose(at, turn, q.set(fat * (tail ? 0.04 : 0.056), len, fat * (tail ? 0.04 : 0.056))),
       tint.mane.clone().multiplyScalar(0.75 + rnd() * 0.5),
@@ -206,7 +206,7 @@ function buildPart({ dist, partAt, box = WHOLE, cell, nubs, tufts, grainSize = 1
 }
 
 // 目・刺しゅう・糸。まぶたの向きを返す（0 = 開く、1 = 閉じる）
-function addFace(group, dist, light = false) {
+function addFace(group, dist, light = false, low = false) {
   const normalAt = normalOf(dist), cloth = clothFor(light), turn = new THREE.Quaternion(), lids = [];
 
   // 正面から見た位置 (x, y) を、顔の表面へ
@@ -230,35 +230,35 @@ function addFace(group, dist, light = false) {
   for (const s of [-1, 1]) {
     const at = onFace(s * 0.22, 1.435, 0), n = normalAt(at);
     const out = turn.setFromUnitVectors(V(0, 0, 1), n).clone();
-    const ring = add(new THREE.SphereGeometry(0.08, 28, 18), rim, at.clone().addScaledVector(n, -0.008));
+    const ring = add(new THREE.SphereGeometry(0.08, low ? 12 : 28, low ? 8 : 18), rim, at.clone().addScaledVector(n, -0.008));
     ring.quaternion.copy(out); ring.scale.z = 0.55;
-    const eye = add(new THREE.SphereGeometry(0.059, 28, 18), glass, at.clone().addScaledVector(n, 0.013));
+    const eye = add(new THREE.SphereGeometry(0.059, low ? 12 : 28, low ? 8 : 18), glass, at.clone().addScaledVector(n, 0.013));
     eye.quaternion.copy(out); eye.scale.z = 0.75;
     if (light) { // つや
-      add(new THREE.SphereGeometry(0.015, 10, 8), new THREE.MeshBasicMaterial({ color: '#fff' }), at.clone().addScaledVector(n, 0.05).add(V(0.014, 0.022, 0)));
+      add(new THREE.SphereGeometry(0.015, low ? 6 : 10, low ? 4 : 8), new THREE.MeshBasicMaterial({ color: '#fff' }), at.clone().addScaledVector(n, 0.05).add(V(0.014, 0.022, 0)));
     }
     if (light) { // まぶた：上半分の皿を、目の中心で回して下ろす
       const hinge = new THREE.Group();
       hinge.position.copy(at); hinge.quaternion.copy(out);
-      const lid = new THREE.Mesh(new THREE.SphereGeometry(0.09, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), cloth({ color: COLORS.face, side: THREE.DoubleSide }));
+      const lid = new THREE.Mesh(new THREE.SphereGeometry(0.09, low ? 10 : 20, low ? 5 : 10, 0, Math.PI * 2, 0, Math.PI / 2), cloth({ color: COLORS.face, side: THREE.DoubleSide }));
       hinge.add(lid); group.add(hinge); lids.push(lid);
     }
   }
 
   // 刺しゅう：鼻の下の縦線、口、ひげの点
   const thread = cloth({ color: '#161415', roughness: 0.8 });
-  const stitch = (pts, r = 0.0065) => add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(([x, y]) => onFace(x, y))), 28, r, 6), thread);
+  const stitch = (pts, r = 0.0065) => add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(([x, y]) => onFace(x, y))), low ? 7 : 28, low ? r * 1.7 : r, low ? 3 : 6), thread);
   stitch([[0, 1.25], [0.002, 1.215], [0, 1.175]]);
   for (const s of [-1, 1]) stitch([[0, 1.175], [s * 0.04, 1.145], [s * 0.1, 1.135], [s * 0.15, 1.155]]);
   for (const [x, y] of [[0.17, 1.305], [0.085, 1.205], [-0.17, 1.305], [-0.09, 1.2]]) {
-    add(new THREE.SphereGeometry(0.0145, 12, 8), thread, onFace(x, y, 0.002));
+    add(new THREE.SphereGeometry(0.0145, low ? 6 : 12, low ? 4 : 8), thread, onFace(x, y, 0.002));
   }
   // 右の口もとから垂れた、ほつれた糸
   const knot = onFace(-0.165, 1.165, 0.01);
-  add(new THREE.SphereGeometry(0.011, 10, 8), thread, knot);
+  add(new THREE.SphereGeometry(0.011, low ? 6 : 10, low ? 4 : 8), thread, knot);
   add(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([
     knot, knot.clone().add(V(-0.012, -0.07, 0.035)), knot.clone().add(V(0.022, -0.17, 0.045)), knot.clone().add(V(0.012, -0.25, 0.035)), knot.clone().add(V(-0.014, -0.3, 0.05)),
-  ]), 32, 0.0055, 6), thread);
+  ]), low ? 8 : 32, low ? 0.01 : 0.0055, low ? 3 : 6), thread);
   return { lids };
 }
 const clothFor = (light) => (extra) => (light ? new THREE.MeshLambertMaterial((({ roughness, ...rest }) => rest)(extra || {})) : new THREE.MeshStandardMaterial({ roughness: 1, ...extra }));
@@ -273,13 +273,16 @@ export function createLion({ cell = 0.02, nubs = 60000, tufts = 9000 } = {}) {
 /**
  * 動かす用。体・頭・腕・手・しっぽに分けた軽い作り。
  * torso は腰、head は首、arms[].arm は肩、tail は付け根で回る。腕は -Y へ長さ ARM、縦に伸ばしてよい
+ * small = 手のひらほどの大きさで見せるとき（粒と房を大きく、少なく）
  */
 export const ARM = 0.6;
-export function createLionRig() {
+export function createLionRig({ small = false } = {}) {
   const root = new THREE.Group(), torso = new THREE.Group(), head = new THREE.Group(), tail = new THREE.Group();
   const HIP = V(0, 0.25, -0.1), NECK = V(0, 1.03, 0.08);
   const part = (parent, pivot, options) => {
-    const g = buildPart({ cell: 0.045, tufts: 0, grainSize: 1.85, light: true, partAt: () => 'body', ...options });
+    const o = { cell: 0.045, tufts: 0, grainSize: 1.85, light: true, partAt: () => 'body', ...options };
+    if (small) Object.assign(o, { cell: Math.max(0.06, o.cell * 1.7), nubs: Math.round(o.nubs / 22), grainSize: 5, tufts: Math.round(o.tufts / 8), tuftSize: 2 });
+    const g = buildPart(o);
     g.position.copy(pivot).negate(); parent.add(g);
     return g;
   };
@@ -287,7 +290,7 @@ export function createLionRig() {
   part(torso, HIP, { nubs: 7000, dist: torsoDist });
   head.position.copy(NECK).sub(HIP); torso.add(head);
   const face = part(head, NECK, { nubs: 9000, tufts: 2000, cell: 0.035, dist: skullDist, partAt });
-  const { lids } = addFace(face, skullDist, true);
+  const { lids } = addFace(face, skullDist, true, small);
   tail.position.set(...TAIL[0]).sub(HIP); torso.add(tail);
   part(tail, V(...TAIL[0]), { nubs: 500, tufts: 200, cell: 0.03, dist: tailDist, partAt });
   const arms = [-1, 1].map((side) => {

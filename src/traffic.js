@@ -157,7 +157,8 @@ export function createTraffic(scene) {
 
   return {
     setColor(color = '#555a62') { grey.color.set(color); },
-    sync(run, time) {
+    /** coinsOnly … ほかの車は描かず、コインだけ（障害物を専用の絵で描くステージ） */
+    sync(run, time, coinsOnly = false) {
       if (run !== current) { // 新しい走りは id が 1 から始まるので、全部戻す
         for (let i = active.length - 1; i >= 0; i--) release(i);
         current = run;
@@ -166,6 +167,7 @@ export function createTraffic(scene) {
       frame++;
       for (let i = 0; i < run.obstacles.length; i++) {
         const o = run.obstacles[i], s = o.smash ? run.t - o.smash.t : 0;
+        if (coinsOnly) break;
         if (run.hidden?.(o)) continue; // まだ次の雲に乗っていない車
         if (run.inside && !o.cut) continue; // 近道の中では、道の車は見えない
         if (s > (o.smash?.goal ? CUT.fly : 1.1) || o.shadow || !parts[o.type]) continue; // ボスの足などは boss-view が描く

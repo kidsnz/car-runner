@@ -6,6 +6,7 @@ import { builder, paintMaterial } from '../builder.js';
 
 // 学校の廊下：1周 480 m。左は教室と掲示板、右は校庭の見える大きな窓。まっすぐ。
 // ドアは 12 + 24n m（doorSpots）。ドアとドアの間（中心 24n m、前後 7.4 m）を「区画」と呼び、区画ごとに中身を変える
+const DUSK = '#ffcf94', DARK = '#0d1640';
 const HAZE = '#fff3da', TOP = 9.4, HALF = 7.4, WIN = { y0: 2.1, y1: 7, half: 7.2, pane: 3.6, bar: 5.2 }; // WIN = 右の窓：下・上・前後の半分・1枚の幅・横の桟
 const YARD = { x: 12.4, x0: 6.5, x1: 10.7, h: 4.6, y0: 4.3, y1: 8 }; // 昇降口：右の壁・突き当たりの開口・高い窓
 const inHall = (s) => s > HALL[0] && s < HALL[1];
@@ -112,6 +113,13 @@ export const school = {
   fog: [HAZE, 62, 172],
   road: { ground: '#ecd6a4', asphalt: null, line: '#f7f0df', center: '#5fa37c' },
   light: { hemi: ['#fff9f0', '#f6e8d2', 2.4], sun: ['#fff0d2', 1.35, [21, 22, -9]] },
+  moods: [{ // 下校時間の夕焼け（school-run.js の HOME）
+    sky: [[0, DUSK], [0.022, DUSK], [0.05, '#ffb45e'], [0.12, '#ff8a55'], [0.4, '#d9637f'], [1, '#6a4a9c']], fog: [DUSK],
+    light: { hemi: ['#ffc890', '#f09a72', 1.75], sun: ['#ff8a3c', 2.3] }, far: () => DUSK,
+  }, { // 夜の学校（school-run.js の NIGHT）。月明かりと懐中電灯だけ
+    sky: [[0, DARK], [0.022, DARK], [0.05, '#16245c'], [0.12, '#1a2f78'], [0.4, '#0f1b52'], [1, '#070c2c']], fog: [DARK], lamp: '#27346b',
+    light: { hemi: ['#7488dc', '#31346e', 0.58], sun: ['#9db8ff', 0.95] }, far: () => DARK,
+  }],
 
   build({ put, shape, rnd, LOOP }) {
     pics = [];
@@ -292,17 +300,18 @@ export const school = {
       return { sheet, s: ((s % 480) + 480) % 480, geo: g.translate(x, y, 0) };
     };
     const all = pics.map(cut);
-    [words, pictures].forEach((map, k) => updates.push(stream(root, all.filter((p) => p.sheet === k), new THREE.MeshLambertMaterial({ map, emissive: '#fff', emissiveMap: map, emissiveIntensity: 0.22, alphaTest: 0.5 }))));
+    const prints = [words, pictures].map((map) => new THREE.MeshLambertMaterial({ map, emissive: '#fff', emissiveMap: map, emissiveIntensity: 0.22, alphaTest: 0.5 })), wood = paintMaterial(0.42);
+    prints.forEach((material, k) => updates.push(stream(root, all.filter((p) => p.sheet === k), material)));
     // 閉まった教室のドア。開く部品（doors.js）と同じ形・同じ材料
     const doors = [-1, 1].flatMap((side) => { const b = builder(); closedDoor(b, side); const geo = b.done(); geo.computeVertexNormals(); return doorSpots(side).map((s) => ({ s, geo })); });
-    updates.push(stream(root, doors, paintMaterial(0.42)));
+    updates.push(stream(root, doors, wood));
 
     // 床のつや：窓と蛍光灯の映りこみと、窓の形の日ざし。床に重ねた1枚の光で、目の位置から計算する
     const gloss = new THREE.ShaderMaterial({
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { dist: { value: 0 } },
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: { dist: { value: 0 }, night: { value: 0 } },
       vertexShader: 'varying vec3 p; void main(){ p = (modelMatrix * vec4(position, 1.)).xyz; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }',
       fragmentShader: /* glsl */`
-        uniform float dist; varying vec3 p;
+        uniform float dist, night; varying vec3 p;
         float span(float v, float a, float b, float e){ return smoothstep(a - e, a + e, v) * (1. - smoothstep(b - e, b + e, v)); }
         bool hall(float s){ return s > ${HALL[0]}. && s < ${HALL[1]}.; }
         // 右の壁のどこに当たるか → 窓の明るさ。o = 床の点、d = 進む向き（x は＋）
@@ -322,10 +331,11 @@ export const school = {
           vec3 c = vec3(0.);
           if (r.x > .001) c += vec3(.62, .8, .92) * window(p, r, blur) * shine;
           vec3 up = p + r * ((9.16 - p.y) / r.y); float s = mod(dist - up.z, 8.);
-          c += vec3(1., .97, .88) * span(abs(up.x), 2.45, 2.95, .12 + blur) * span(s, 2.1, 5.9, .3) * shine * .95;
+          c += vec3(1., .97, .88) * span(abs(up.x), 2.45, 2.95, .12 + blur) * span(s, 2.1, 5.9, .3) * shine * .95 * (1. - night);
           float t = (dist - p.z - ${HALL[1]}. ); t = mod(-t, 480.) / -r.z; vec3 g = p + r * t; // 昇降口の戸の外の光
           if (r.z < 0. && at < ${HALL[1]}.) c += vec3(1., .94, .78) * span(g.x, ${YARD.x0}, ${YARD.x1}, blur) * step(g.y, ${YARD.h}) * shine * 1.2 * step(mod(${HALL[1]}. - at, 480.), 90.);
-          c += vec3(.13, .115, .08) * window(p, normalize(vec3(21., 22., -9.)), .05);
+          c *= mix(vec3(1.), vec3(.42, .55, 1.), night);
+          c += mix(vec3(.13, .115, .08), vec3(.07, .12, .3), night) * window(p, normalize(vec3(21., 22., -9.)), .05);
           c *= 1. - smoothstep(60., 150., far);
           gl_FragColor = vec4(c, 1.);
         }`,
@@ -352,7 +362,15 @@ export const school = {
     const N = calm ? 14 : 44, petal = new THREE.InstancedMesh(new THREE.CircleGeometry(0.12, 5).scale(1, 0.7, 1), new THREE.MeshBasicMaterial({ color: '#ffb9cf', side: THREE.DoubleSide }), N), m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), v = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1); petal.frustumCulled = false; root.add(petal);
     updates.push((dist, time) => { for (let i = 0; i < N; i++) { const k = (time * (0.09 + (i % 5) * 0.012) + i * 0.618) % 1, s = i * 11.7, z = ((((s - dist) % 88) + 88) % 88) - 6; m.compose(v.set(6.3 - k * (3 + (i % 7)) + Math.sin(time * 1.4 + i) * 0.35, 6.4 * (1 - k) ** 1.2 + 0.06, -z), q.setFromEuler(e.set(time * 1.7 + i, i, time * 1.1)), one); petal.setMatrixAt(i, m); } petal.instanceMatrix.needsUpdate = true; });
 
-    return (time, dist) => { for (const f of updates) f(dist, time); };
+    let was = -1; const day = new THREE.Color('#ffb9cf'), wisp = new THREE.Color('#7fe6ff'), dayBone = new THREE.Color('#b8f0dc'), nightBone = new THREE.Color('#3f9c8c');
+    return (time, dist, car, herd, [a = 0, b = 0, k = 0] = []) => {
+      const n = (a === 2 ? 1 - k : 0) + (b === 2 ? k : 0);
+      if (n !== was) { // 夜：絵もドアも自分では光らない。花びらは人魂のような青い光になり、肖像画の目だけが残る
+        was = n; for (const m of prints) m.emissiveIntensity = 0.22 - 0.19 * n; wood.userData.glow.value = 0.42 - 0.36 * n;
+        gloss.uniforms.night.value = n; petal.material.color.copy(day).lerp(wisp, n); light.color.copy(dayBone).lerp(nightBone, n);
+      }
+      for (const f of updates) f(dist, time);
+    };
   },
 };
 // 音楽室の肖像画（区画 264 と 288）

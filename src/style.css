@@ -42,12 +42,16 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 #pops b.small { font-size: 22px; }
 @keyframes pop { 0% { transform: translate(-50%, 10px) scale(.6); } 18% { transform: translate(-50%, 0) scale(1.12); } 60% { opacity: 1; } 100% { transform: translate(-50%, -46px) scale(1); opacity: 0; } }
 
+#water { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+#water svg { position: absolute; left: 0; top: 0; overflow: visible; }
+#flash.sea { background: radial-gradient(circle, #d9fff6, #2fb7c4 55%, #0b5f86); animation: flash 0.75s ease-out; }
 #soup { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
 #soup div { position: absolute; left: 0; top: 0; will-change: transform, opacity; }
 #soup svg { display: block; width: 100%; height: 100%; overflow: visible; }
 #flash { position: absolute; inset: 0; opacity: 0; pointer-events: none; }
 #flash.in { background: #07080a; animation: flash 0.7s ease-out; }
 #flash.out { background: #fff6dc; animation: flash 0.8s ease-out; }
+#flash.moon { background: #7f95ff; animation: flash 0.8s ease-out; }
 #flash.wet { background: linear-gradient(#c9fbf3cc, #7fe3dc66); animation: flash 0.55s ease-out; }
 @keyframes flash { from { opacity: 1; } to { opacity: 0; } }
 #warn { position: absolute; top: 20%; left: 50%; transform: translateX(-50%); padding: 6px 20px; border-radius: 10px; background: #e0261c; color: #fff; font-size: 24px; font-weight: 800; white-space: nowrap; opacity: 0; }
@@ -152,3 +156,11 @@ section { position: fixed; background: var(--paper); border-radius: 22px; paddin
   #tip { bottom: 10px; left: 210px; }
   section { width: min(310px, 42vw); } #garage { bottom: calc(env(safe-area-inset-bottom) + 14px); transform: none; }
 }
+
+/* 七不思議の題名の札：たて書き */
+#wonder { position: fixed; z-index: 3; right: max(4vw, 18px); top: 13vh; writing-mode: vertical-rl; display: flex; gap: 0.5em; opacity: 0; pointer-events: none;
+  font-family: "Hiragino Mincho ProN", "Yu Mincho", serif; color: #f6f1e2; text-shadow: 0 0 14px #000, 0 0 3px #000; }
+#wonder i { font-style: normal; font-size: clamp(13px, 2.3vh, 20px); color: #ff5a4a; letter-spacing: 0.2em; }
+#wonder b { font-weight: 600; font-size: clamp(21px, 4.4vh, 42px); letter-spacing: 0.08em; }
+#wonder.on { animation: wonder 3.2s ease-out forwards; }
+@keyframes wonder { 0% { opacity: 0; filter: blur(8px); } 14% { opacity: 1; filter: blur(0); } 74% { opacity: 1; filter: blur(0); } 100% { opacity: 0; filter: blur(5px); } }

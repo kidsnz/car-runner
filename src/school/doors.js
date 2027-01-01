@@ -54,6 +54,7 @@ export function createDoors(scene) {
   return {
     hide() { root.visible = false; },
     sync(run, time) {
+      glow.color.set(run.night ? '#8a1f2c' : '#ffffff'); spill.color.set(run.night ? '#ff3b3b' : '#ffdf8a'); mat.userData.glow.value = run.night ? 0.1 : 0.42;
       root.visible = !run.inside; if (run.inside) return;
       const n = [0, 0], { t } = run;
       for (const set of run.sets) for (const b of set.beats) {

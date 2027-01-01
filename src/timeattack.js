@@ -7,11 +7,13 @@ import { Run } from './run.js';
 import { CUT, ShortcutRun } from './shortcut-run.js';
 import { PlaneRun } from './plane-run.js';
 import { SkyRun } from './carry-run.js';
+import { RiverRun } from './river-run.js';
 import { RiceRun } from './rice-run.js';
 import { WaveRun } from './wave-run.js';
 import { TubeRun } from './tube-run.js';
 import { VolcanoRun } from './volcano-run.js';
 import { SchoolRun } from './school-run.js';
+import { MoonRun } from './moon-run.js';
 import { planOf } from './records.js';
 
 export const COURSES = [
@@ -36,9 +38,9 @@ const INSIDE = 100000; // 近道の中にいる印（横の位置に足してお
 const HZ = 30, EVERY = 4; // 1/120 秒ごとの計算を4回に1回記録
 
 export class TimeAttack {
-  constructor({ course, records = [], items = true, gate = null, rice = false, wave = false, tube = false, lava = false, school = false }) {
+  constructor({ course, records = [], items = true, gate = null, rice = false, wave = false, tube = false, lava = false, school = false, moon = false }) {
     this.records = records;
-    this.run = new (gate?.carry ? SkyRun : gate?.plane ? PlaneRun : gate ? ShortcutRun : rice ? RiceRun : wave ? WaveRun : tube ? TubeRun : lava ? VolcanoRun : school ? SchoolRun : Run)({ seed: course.seed, goal: TA.goal, items, gate });
+    this.run = new (gate?.river ? RiverRun : gate?.carry ? SkyRun : gate?.plane ? PlaneRun : gate ? ShortcutRun : rice ? RiceRun : wave ? WaveRun : tube ? TubeRun : lava ? VolcanoRun : school ? SchoolRun : moon ? MoonRun : Run)({ seed: course.seed, goal: TA.goal, items, gate });
     this.plan = planOf(this.run); // このコースの指紋。走る前に取る
     if (typeof records === 'function') this.records = records(this.plan);
     this.wait = TA.countdown;
@@ -49,6 +51,7 @@ export class TimeAttack {
   }
   steer(dir) { if (this.wait <= 0 && this.finished === null) this.run.steer(dir); }
 
+  climb(dir) { if (this.wait <= 0 && this.finished === null) this.run.climb?.(dir); } // 月だけ：上下の段
   jump() { return this.wait <= 0 && this.finished === null && this.run.jump(); }
 
   step(dt) { // dt は必ず 1/120
@@ -80,7 +83,7 @@ export class TimeAttack {
         const gain = (hi - (hi - lo) * e.margin / CFG.near) * (e.oncoming ? 1.5 : 1);
         this.boost = Math.min(1, this.boost + gain);
       } else if (e.type in { over: 1, stomp: 1, smash: 1, beat: 1 }) this.boost = Math.min(1, this.boost + TA[e.type]);
-      else if (e.type === 'dodge' || e.type === 'through' || e.type === 'survive') this.boost = Math.min(1, this.boost + TA.over); // 小籠包をかわす・波のトンネル・噴火をかわしきる
+      else if (e.type === 'dodge' || e.type === 'through' || e.type === 'survive' || e.type === 'hole') this.boost = Math.min(1, this.boost + TA.over); // 小籠包をかわす・波のトンネル・噴火をかわしきる
       else if (e.type === 'coin') this.boost = Math.min(1, this.boost + TA.coin);
       else if (e.type === 'bump' || e.type === 'slip') { this.boost = 0; this.rate = Math.min(this.rate, TA.bumpRate); }
       else if (e.type === 'crash') { this.boost = 0; this.hold = run.inside ? CUT.hold : TA.crashStop; this.crashes++; }

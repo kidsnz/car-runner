@@ -23,7 +23,8 @@ export function builder() {
 /** 頂点の色で塗る材料。glow = 影の側でも残る明るさ。街と同じ光と霞を受ける */
 export function paintMaterial(glow = 0.4, more = {}) {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, flatShading: true, side: THREE.DoubleSide, roughness: 0.55, ...more });
-  m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n totalEmissiveRadiance += vColor.rgb * ${glow.toFixed(2)};`); };
-  m.customProgramCacheKey = () => `paint${glow}`;
+  m.userData.glow = { value: glow }; // あとから変えてよい（夜の学校で暗くする）
+  m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\n totalEmissiveRadiance += vColor.rgb * uGlow;`).replace('#include <common>', '#include <common>\nuniform float uGlow;'); s.uniforms.uGlow = m.userData.glow; };
+  m.customProgramCacheKey = () => 'paint';
   return m;
 }

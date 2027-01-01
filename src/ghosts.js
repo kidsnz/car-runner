@@ -1,5 +1,7 @@
 import * as THREE from 'three';
 import { createCar } from './car.js';
+import { createBoat } from './river/boat.js';
+import { createAstroLion } from './moon/lion-astro.js';
 import { createKid } from './school/kid.js';
 import { TA, ghostAt } from './timeattack.js';
 
@@ -40,7 +42,7 @@ export function createGhosts(scene) {
 
   return {
     /** 学校では、過去の自分も小学生になる */
-    as(kind) { for (const c of cars) c.group.visible = false; cars = sets[kind] ??= make(createKid); },
+    as(kind) { for (const c of cars) c.group.visible = false; cars = sets[kind] ??= make(kind === 'boat' ? createBoat : kind === 'lion' ? createAstroLion : createKid); },
     setRecords(records) { cars.forEach((c, i) => { c.rec = records[i]; if (c.rec) c.setPaint(c.rec.paint); }); },
     hide() { start.visible = goal.visible = false; for (const c of cars) c.group.visible = false; },
     sync(ta) {
@@ -54,7 +56,7 @@ export function createGhosts(scene) {
         if (!c.group.visible) continue;
         c.group.position.set(g.x, g.y, z);
         c.group.rotation.y = -THREE.MathUtils.clamp((g.x - c.lastX) * 1.2, -0.25, 0.25);
-        c.lastX = g.x;
+        c.lastX = g.x; c.dive?.(g.inside ? 1 : 0); c.float?.({ time: ta.time, y: g.y }); // 近道の中では潜水艦
         if (c.pose) { const at = ta.run.dist(g.t); c.roll(Math.max(0, at - c.lastD)); c.lastD = at; c.pose({ time: ta.time, air: g.y > 0.05 ? 1 : 0 }); }
         // 自分と重なるほど薄くして、前が見えなくならないようにする
         const near = Math.hypot(z / 5, (g.x - ta.run.x) / 2.5);

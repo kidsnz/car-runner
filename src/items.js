@@ -158,7 +158,7 @@ export function createItems(scene) {
           active.push(e);
         }
         e.seen = frame;
-        e.group.position.set(run.laneX(item.lane), 0, -d);
+        e.group.position.set(run.laneX(item.lane), item.y || 0, -d); // 月では、上の段にも浮かぶ
         kit.animate[e.type](e.moving, time);
       }
       for (let i = active.length - 1; i >= 0; i--) if (active[i].seen !== frame) release(i);

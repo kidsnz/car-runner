@@ -44,6 +44,13 @@ export const schoolyard = {
   fog: [HAZE, 95, 175],
   road: { ground: '#c4c98a', asphalt: null, line: null, center: null },
   light: { hemi: ['#eaf6ff', '#e8c9b4', 2.0], sun: ['#fff1d2', 2.6, [-13, 26, 9]] },
+  moods: [{ // 下校時間の夕焼け
+    sky: [[0, '#ffcf94'], [0.03, '#ffb45e'], [0.12, '#ff8a55'], [0.28, '#e0657c'], [0.6, '#9a55a0'], [1, '#5a4596']], fog: ['#ffcf94'],
+    light: { hemi: ['#ffcfa8', '#e89a80', 1.7], sun: ['#ff9a4c', 2.8] }, far: (c) => `#${new THREE.Color(c).lerp(new THREE.Color('#ff9a62'), 0.55).getHexString()}`,
+  }, { // 夜の校庭
+    sky: [[0, '#16205a'], [0.03, '#22347c'], [0.12, '#1d2f7c'], [0.28, '#15225f'], [0.6, '#0c1444'], [1, '#070b2a']], fog: ['#16205a'], lamp: '#4a5aa8',
+    light: { hemi: ['#8c9df0', '#3c3a78', 1.0], sun: ['#b4c8ff', 1.5] }, far: (c) => `#${new THREE.Color(c).lerp(new THREE.Color('#1c2a6c'), 0.78).getHexString()}`,
+  }],
   traffic: '#2f8fe0',
 
   build({ put, shape, rnd }) {

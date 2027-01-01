@@ -15,10 +15,10 @@ import { clearance } from './sight.js';
 //   light: { hemi: [空の色, 地面の色, 強さ], sun: [色, 強さ, [x, y, z]?] }  向きは省略できる
 //   traffic?: 色               ほかの車（乗用車・トラック）の色。省略すると灰色
 //   see?: 距離                街を描く距離。省略すると霧で消える所まで（霧より遠くが透ける空のステージだけ 360 まで）
-//   moods?: [{ sky, fog, light, far(色, look) }, …]  色あいの続き（0 番目はこのステージ自身）。update の scene.mood で移り変わる
+//   moods?: [{ sky, fog, light, far(色, look), lamp?: 光る物に掛ける色 }, …]  色あいの続き（0 番目はこのステージ自身）。update の scene.mood で移り変わる
 //   path?: { x, y }           カーブと坂（bend.js）。省略するとまっすぐ。前後に長い形は 6 m くらいで区切ると、なめらかに曲がる
 //   build(kit)                  流れる街を1周（LOOP メートル）ぶん置く
-//   live?({ THREE, root, CFG, ROAD, LOOP, rnd, calm })  動く物。root に足し、毎コマ呼ぶ関数 (time 秒, dist 走った距離, car { x, y }) を返す。
+//   live?({ THREE, root, CFG, ROAD, LOOP, rnd, calm })  動く物。root に足し、毎コマ呼ぶ関数 (time 秒, dist 走った距離, car { x, y }, herd, mood) を返す。
 //                               calm が true なら動きを控えめに
 //   far?(kit)                   流れない遠景（太陽・山・遠くの街）
 // }
@@ -162,7 +162,7 @@ function buildStage(stage) {
     root.add(mesh);
   }
   const live = stage.live?.({ THREE, root, CFG, ROAD, LOOP, rnd: seeded(7), calm: matchMedia('(prefers-reduced-motion: reduce)').matches });
-  return { root, moving, away, blinkers, chunks, live, fars, dome: { attribute: sky.attributes.color, colors: domes } };
+  return { root, moving, away, blinkers, chunks, live, fars, materials, dome: { attribute: sky.attributes.color, colors: domes } };
 }
 
 // 置いた物を1つの形にまとめる。原点は塊の始まり
@@ -221,6 +221,7 @@ export function createWorld(scene, stages) {
     to(hemi.color, A.light.hemi[0], B.light.hemi[0]); to(hemi.groundColor, A.light.hemi[1], B.light.hemi[1]); to(sun.color, A.light.sun[0], B.light.sun[0]);
     hemi.intensity = A.light.hemi[2] + (B.light.hemi[2] - A.light.hemi[2]) * k; sun.intensity = A.light.sun[1] + (B.light.sun[1] - A.light.sun[1]) * k;
     for (const { material, colors } of now.fars) material.color.copy(colors[a]).lerp(colors[b], k);
+    if (shown.moods.some((q) => q.lamp)) for (const look in now.materials) if (look !== 'lit' && look !== 'floor') to(now.materials[look].color, A.lamp || '#ffffff', B.lamp || '#ffffff');
     const { attribute, colors } = now.dome, from = colors[a], goal = colors[b];
     for (let i = 0; i < from.length; i++) attribute.array[i] = from[i] + (goal[i] - from[i]) * k;
     attribute.needsUpdate = true;
@@ -258,7 +259,7 @@ export function createWorld(scene, stages) {
       now.away.rotation.y = Math.atan(turn);  // 曲がると、遠くの山は反対へ流れる
       now.away.position.y = -slope * 260;     // 上りでは遠くが下がり、下りでは上がる
       paintMood(mood);
-      now.live?.(time, dist, car, herd);
+      now.live?.(time, dist, car, herd, mood);
       const d = ((dist % LOOP) + LOOP) % LOOP;
       now.moving.position.set(x, y, d);
       const see = shown.see || AHEAD;
