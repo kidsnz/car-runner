@@ -1,5 +1,7 @@
 # Car Runner
 
+**遊ぶ → https://kidsnz.github.io/car-runner/**
+
 3車線を左右に移って走る、すり抜け型のブラウザーゲーム（箱の試作）。
 
 - **エンドレス**：ぶつかるまで走り、すり抜けの点を競う
@@ -26,7 +28,7 @@
 - **すぐ遊ぶ**：`npm run build:single` で作る `dist-single/index.html` をダブルクリック
 - **直しながら見る**：`npm run dev`
 - **スマホで遊ぶ**：`npm run phone`。QRコードのページが開くので、同じ Wi-Fi の iPhone のカメラで読む。Ctrl+C で止まる。重いときは画面の細かさが自動で下がる（`src/main.js` の `easeLoad`）
-- **公開用**：`npm run build` → `dist/`
+- **公開用**：`main` に上げると、GitHub が `npm run build` をして遊べるページを自動で新しくする（`.github/workflows/pages.yml`）
 - **ライオンのぬいぐるみを回して見る**：`npm run build:lion` で作る `dist-lion/lion.html` をダブルクリック（形は `src/lion.js`）
 - **検査**：`npm test`（必ず避けられるか・すり抜けの点・色）
 
