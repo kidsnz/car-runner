@@ -10,6 +10,9 @@ import { SkyRun } from './carry-run.js';
 import { RiceRun } from './rice-run.js';
 import { WaveRun } from './wave-run.js';
 import { TubeRun } from './tube-run.js';
+import { VolcanoRun } from './volcano-run.js';
+import { SchoolRun } from './school-run.js';
+import { planOf } from './records.js';
 
 export const COURSES = [
   { id: 1, seed: 11 },
@@ -33,9 +36,11 @@ const INSIDE = 100000; // 近道の中にいる印（横の位置に足してお
 const HZ = 30, EVERY = 4; // 1/120 秒ごとの計算を4回に1回記録
 
 export class TimeAttack {
-  constructor({ course, records = [], items = true, gate = null, rice = false, wave = false, tube = false }) {
+  constructor({ course, records = [], items = true, gate = null, rice = false, wave = false, tube = false, lava = false, school = false }) {
     this.records = records;
-    this.run = new (gate?.carry ? SkyRun : gate?.plane ? PlaneRun : gate ? ShortcutRun : rice ? RiceRun : wave ? WaveRun : tube ? TubeRun : Run)({ seed: course.seed, goal: TA.goal, items, gate });
+    this.run = new (gate?.carry ? SkyRun : gate?.plane ? PlaneRun : gate ? ShortcutRun : rice ? RiceRun : wave ? WaveRun : tube ? TubeRun : lava ? VolcanoRun : school ? SchoolRun : Run)({ seed: course.seed, goal: TA.goal, items, gate });
+    this.plan = planOf(this.run); // このコースの指紋。走る前に取る
+    if (typeof records === 'function') this.records = records(this.plan);
     this.wait = TA.countdown;
     this.time = 0; this.rate = 1; this.boost = 0; this.hold = 0; this.crashes = 0;
     this.samples = []; this.n = 0;
@@ -75,9 +80,9 @@ export class TimeAttack {
         const gain = (hi - (hi - lo) * e.margin / CFG.near) * (e.oncoming ? 1.5 : 1);
         this.boost = Math.min(1, this.boost + gain);
       } else if (e.type in { over: 1, stomp: 1, smash: 1, beat: 1 }) this.boost = Math.min(1, this.boost + TA[e.type]);
-      else if (e.type === 'dodge' || e.type === 'through') this.boost = Math.min(1, this.boost + TA.over); // 小籠包をかわす・波のトンネル
+      else if (e.type === 'dodge' || e.type === 'through' || e.type === 'survive') this.boost = Math.min(1, this.boost + TA.over); // 小籠包をかわす・波のトンネル・噴火をかわしきる
       else if (e.type === 'coin') this.boost = Math.min(1, this.boost + TA.coin);
-      else if (e.type === 'bump') { this.boost = 0; this.rate = Math.min(this.rate, TA.bumpRate); }
+      else if (e.type === 'bump' || e.type === 'slip') { this.boost = 0; this.rate = Math.min(this.rate, TA.bumpRate); }
       else if (e.type === 'crash') { this.boost = 0; this.hold = run.inside ? CUT.hold : TA.crashStop; this.crashes++; }
       this.events.push(e);
     }
@@ -116,25 +121,12 @@ export function timeAt({ d, time }, t) {
   return (a - 1 + (ms - p) / (d[a * 3] - p)) / HZ;
 }
 
-// --- 保存 ---
-// 手触りの数字を変えるとコースも変わるので、記録は数字の組ごとに分ける（違うコースの自分とは競わない）
-const sig = (() => {
+/** 数字の組の指紋。前の形の入れ物から記録を引き継ぐときだけ使う（records.js の inherit） */
+export const sig = (() => {
   let h = 0;
   for (const c of JSON.stringify([CFG, TA, COURSES])) h = (h * 31 + c.charCodeAt(0)) | 0;
   return (h >>> 0).toString(36);
 })();
-const key = (id) => `car-runner:ta:${sig}:${id}`;
-export function loadRecords(id, storage = globalThis.localStorage) {
-  try {
-    const list = JSON.parse(storage.getItem(key(id)));
-    return Array.isArray(list) ? list.filter((r) => r.time > 0 && Array.isArray(r.d) && r.paint) : [];
-  } catch { return []; }
-}
-export function saveRecord(id, record, storage = globalThis.localStorage) {
-  const list = [...loadRecords(id, storage), record].sort((a, b) => a.time - b.time).slice(0, TA.keep);
-  try { storage.setItem(key(id), JSON.stringify(list)); } catch { /* 保存できなくても遊べる */ }
-  return list;
-}
 export const formatTime = (s) => {
   const c = Math.round(s * 100);
   return `${Math.floor(c / 6000)}:${String(Math.floor(c / 100) % 60).padStart(2, '0')}.${String(c % 100).padStart(2, '0')}`;

@@ -27,6 +27,7 @@
     <div id="count"></div>
     <div id="flash"></div>
     <div id="warn">敵が来た!</div>
+    <p id="tip"></p>
     <div id="gauge"><i></i><span></span></div>
     <div id="clip"><b></b><span></span><small></small></div>
     <div id="clipbar"><i></i></div>
@@ -41,7 +42,10 @@
   <section id="garage" aria-label="車の色">
     <div id="paint"></div>
     <div id="modes" role="group" aria-label="遊び方"></div>
-    <button id="start" class="go" type="button">走る</button>
+    <div class="row">
+      <button id="colors" type="button" aria-expanded="false" aria-controls="paint"><span><i></i><i></i><i></i></span><b>色</b></button>
+      <button id="start" class="go" type="button">走る</button>
+    </div>
     <p class="hint"></p>
   </section>
 
@@ -49,7 +53,7 @@
     <p id="final"></p>
     <p id="detail"></p>
     <button id="again" class="go" type="button">もう一度</button>
-    <button id="recolor" class="sub" type="button">色を変える</button>
+    <button id="recolor" class="sub" type="button">街と色を選ぶ</button>
   </section>
 
   <button id="pause" type="button">タップで再開</button>

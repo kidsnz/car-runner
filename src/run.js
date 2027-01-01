@@ -76,6 +76,7 @@ export class Run {
     const { t0, time, h, y0 } = this.air;
     return 4 * h * (1 - 2 * (this.t - t0) / time) < y0;
   }
+  get planTime() { return this.cfg.planTime ?? this.cfg.changeTime; } // 並べるときに見込む、車線を移る時間（長くすると余裕が増える）
   get dashing() { return this.t < this.dashUntil; }
   leap({ time, h }, y0 = 0) { this.air = { t0: this.t, time, h, y0 }; this.pending = []; }
   charge(v) {
@@ -179,7 +180,7 @@ export class Run {
       const c = this.make(type, lane, ta0 + (rand() - 0.5) * 0.3);
       if (this.t > 0 && c.tSee < this.t) continue; // 目の前に急に現れるのは禁止
       if (this.overlapsTraffic(c)) continue;
-      if (this.fair && !isFair(this.obstacles, c, cfg.changeTime)) continue;
+      if (this.fair && !isFair(this.obstacles, c, this.planTime)) continue;
       this.obstacles.push(c);
       used.add(lane);
     }
@@ -197,8 +198,8 @@ export class Run {
     }
     if (this.t > 0 && a.tSee < this.t) return false;
     if (this.overlapsTraffic(a) || this.overlapsTraffic(b)) return false;
-    if (this.fair && !(isFair(this.obstacles, a, this.cfg.changeTime)
-      && isFair([...this.obstacles, a], b, this.cfg.changeTime))) return false;
+    if (this.fair && !(isFair(this.obstacles, a, this.planTime)
+      && isFair([...this.obstacles, a], b, this.planTime))) return false;
     a.twin = b; b.twin = a; b.shadow = true; // 絵は a の側で1台だけ描く
     this.obstacles.push(a, b);
     return true;

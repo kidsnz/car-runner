@@ -136,7 +136,8 @@ export function createItems(scene) {
       draw();
       for (const e of made) { e.group.traverse((o) => { o.frustumCulled = true; }); e.group.visible = false; free[e.type].push(e); }
     },
-    sync(run, time) {
+    /** skip(type) … 別の部品が描く種類 */
+    sync(run, time, skip = null) {
       if (run !== current) { // 新しい走りは id が最初からなので、全部戻す
         for (let i = active.length - 1; i >= 0; i--) release(i);
         current = run;
@@ -145,7 +146,7 @@ export function createItems(scene) {
       frame++;
       for (let i = 0; i < run.items.length; i++) {
         const item = run.items[i];
-        if (item.got || run.offScreen?.(item.ta)) continue;
+        if (item.got || skip?.(item.type) || run.offScreen?.(item.ta)) continue;
         const d = run.gapTo(item);
         if (d < BEHIND || d > CFG.view) continue;
         let e = byId.get(item.id);
@@ -170,15 +171,16 @@ export function createItems(scene) {
 
 const TAIL_Z = 2.2; // 炎の付け根（車体の後ろの端）
 
-export function createCarEffects(carGroup) {
+/** onFoot … 走る人用。炎のかわりに、足もとの土ぼこり */
+export function createCarEffects(carGroup, onFoot = false) {
   // シールド：車を包む面のある泡。面は薄く、線で形を見せるので、車の色が残る
   const bubble = new THREE.Group();
   bubble.name = 'fx-shield';
   const skin = new THREE.IcosahedronGeometry(1, 1).scale(1.6, 1.4, 3.2);
   const lines = new THREE.LineSegments(new THREE.EdgesGeometry(skin), new THREE.LineBasicMaterial({
-    color: '#9a6bff', transparent: true, opacity: 0.55, depthWrite: false,
+    color: onFoot ? '#3fae52' : '#9a6bff', transparent: true, opacity: 0.55, depthWrite: false,
   }));
-  const shell = new THREE.Mesh(facet(skin, 0.1, 0.3), glassy(VIOLET, 1, { vertexColors: true }));
+  const shell = new THREE.Mesh(facet(skin, 0.1, 0.3), glassy(onFoot ? '#7be08a' : VIOLET, 1, { vertexColors: true }));
   shell.renderOrder = 3; // 炎のあとに重ねる
   lines.renderOrder = 4;
   bubble.add(shell, lines);
@@ -188,12 +190,13 @@ export function createCarEffects(carGroup) {
   const boost = new THREE.Group();
   boost.name = 'fx-dash';
   const unit = new THREE.BoxGeometry(1, 1, 1).translate(0, 0, 0.5); // z=0 から後ろへ伸びる
-  const outer = glassy(ORANGE, 0.85), inner = glassy('#ffc23d', 0.95), streak = glassy('#ffffff', 0.9);
+  const outer = glassy(onFoot ? '#fff4da' : ORANGE, onFoot ? 0.7 : 0.85), inner = glassy(onFoot ? '#ffffff' : '#ffc23d', onFoot ? 0.8 : 0.95), streak = glassy('#ffffff', 0.9);
   // [横, 高さ, 太さ, 長さ, 揺れのずれ, 材質, 重ねる順]
   const flames = [
     [-0.5, 0.6, 0.46, 1.5, 0.0, outer, 1], [0.5, 0.6, 0.46, 1.5, 2.1, outer, 1], [0, 0.6, 0.34, 1.0, 4.4, outer, 1],
     [-0.5, 0.6, 0.22, 0.9, 1.3, inner, 2], [0.5, 0.6, 0.22, 0.9, 3.7, inner, 2],
   ].map(([x, y, w, len, shift, m, order]) => {
+    if (onFoot) { y = w * 0.3; w *= 0.5; len *= 0.5; }
     const mesh = new THREE.Mesh(unit, m);
     mesh.position.set(x, y, TAIL_Z);
     mesh.scale.set(w, w, len);

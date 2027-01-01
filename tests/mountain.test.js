@@ -5,27 +5,30 @@ import { CFG } from '../src/config.js';
 import { LOOP } from '../src/bend.js';
 import { clearance, sight } from '../src/sight.js';
 import { mountain } from '../src/stages/mountain.js';
+import { volcano } from '../src/stages/volcano.js';
 
 const ROAD = CFG.laneW * 1.5 + 1.2, NEED = 126; // 105 m 見えれば避けられる ＋ 気づくまでの 0.35 秒ぶん
 const half = (fov, aspect) => Math.atan(Math.tan(fov * Math.PI / 360) * aspect);
 
-test('山：坂の頂上でも、スマホの狭い画面でも、先が見える', () => {
-  const w = sight(mountain.path, { wall: 1e9, half: half(66, 500 / 980) });
-  console.log(`いちばん見えにくい所：坂 ${w.crest} m・画面の端 ${w.edge} m`);
+for (const stage of [mountain, volcano]) {
+const what = stage === mountain ? '山' : '火山';
+test(`${what}：坂の頂上でも、スマホの狭い画面でも、先が見える`, () => {
+  const w = sight(stage.path, { wall: 1e9, half: half(66, 500 / 980) });
+  console.log(`${what} いちばん見えにくい所：坂 ${w.crest} m・画面の端 ${w.edge} m`);
   assert.ok(Math.min(w.crest, w.edge) >= NEED);
   const wild = sight({ x: [[26, 0], [20, 2], [9, 0.5]], y: [12, 2] }, { wall: 1e9, half: half(66, 500 / 980) });
   assert.ok(Math.min(wild.crest, wild.edge) < NEED, '曲げすぎても通るなら、この検査は何も見ていない');
 });
 
-test('山：景色が、カーブの先と道の上をふさがない', () => {
-  const need = clearance(mountain.path), shapes = {
+test(`${what}：景色が、カーブの先と道の上をふさがない`, () => {
+  const need = clearance(stage.path), shapes = {
     box: new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), cylinder: new THREE.CylinderGeometry(0.5, 0.5, 1, 14).translate(0, 0.5, 0),
     cone: new THREE.ConeGeometry(0.5, 1, 14).translate(0, 0.5, 0), sphere: new THREE.SphereGeometry(0.5, 16, 12).translate(0, 0.5, 0),
   };
   let a = 7, tris = 0; const bad = {}, over = {};
   const rnd = () => ((a = (a * 16807) % 2147483647) / 2147483647);
   const m = new THREE.Matrix4(), v = new THREE.Vector3(), q = new THREE.Quaternion(), e = new THREE.Euler();
-  mountain.build({
+  stage.build({
     THREE, LOOP, ROAD, CFG, rnd, clear: need, far() {}, shape(n, g) { shapes[n] = g; },
     put(kind, o) {
       const g = shapes[kind], pos = g.attributes.position;
@@ -42,6 +45,7 @@ test('山：景色が、カーブの先と道の上をふさがない', () => {
       if (deep > 0.3) { const b = (bad[kind] ??= { n: 0, deep: 0, s: [] }); b.n++; b.deep = Math.max(b.deep, +deep.toFixed(1)); if (b.s.length < 6) b.s.push(Math.round(o.s)); }
     },
   });
-  console.log(`三角形 ${Math.round(tris)}　先を隠す物 ${JSON.stringify(bad)}　道の上に出ている物 ${JSON.stringify(over)}`);
+  console.log(`${what} 三角形 ${Math.round(tris)}　先を隠す物 ${JSON.stringify(bad)}　道の上に出ている物 ${JSON.stringify(over)}`);
   assert.deepEqual(over, {}); assert.deepEqual(bad, {});
 });
+}

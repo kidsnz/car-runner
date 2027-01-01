@@ -203,6 +203,51 @@ export function createSound(music) {
       hiss({ dur: 0.35, peak: 0.45, filter: { type: 'bandpass', freq: [1900, 380], q: 1.4 } });
       for (const [at, f] of [[0.1, 520], [0.19, 390], [0.31, 610]]) tone('sine', [f, f * 1.8], { at, dur: 0.07, peak: 0.14 }); // 泡
     },
+    rumble(big) { // 山が唸って噴き上がる
+      hiss({ dur: big ? 2.6 : 1.7, peak: big ? 0.75 : 0.5, attack: 0.35, filter: { type: 'lowpass', freq: [120, big ? 700 : 480, 140] } });
+      tone('sine', [44, 62, 34], { dur: big ? 2.4 : 1.6, peak: 0.42, attack: 0.25 });
+      tone('triangle', [92, 138, 70], { dur: big ? 1.8 : 1.2, peak: 0.16, attack: 0.2 }); // 小さなスピーカーでも聞こえる高さ
+    },
+    fall() { // 落ちてくる：下がる笛のような風切り
+      tone('triangle', [1500, 420], { dur: 0.9, peak: 0.07, attack: 0.2 });
+    },
+    thud() { // 岩が落ちた
+      tone('sine', [130, 42], { dur: 0.4, peak: 0.6 });
+      hiss({ dur: 0.32, peak: 0.42, filter: { type: 'lowpass', freq: [2400, 300] } });
+    },
+    // --- 学校 ---
+    chime() { // キーンコーンカーンコーン
+      [[9, 0], [5, 0.34], [7, 0.68], [0, 1.02]].forEach(([n, at]) => { tone('sine', [semi(n + 5), semi(n + 5)], { at, dur: 1.1, peak: 0.13, attack: 0.005 }); tone('triangle', [semi(n + 17), semi(n + 17)], { at, dur: 0.5, peak: 0.05, attack: 0.005 }); });
+    },
+    rattle() { // ドアがガタガタ
+      for (let i = 0; i < 5; i++) { hiss({ at: i * 0.07, dur: 0.045, peak: 0.3, filter: { type: 'bandpass', freq: [900, 600], q: 2 } }); tone('square', [150, 110], { at: i * 0.07, dur: 0.035, peak: 0.07 }); }
+    },
+    slide() { // ガラッ!
+      hiss({ dur: 0.2, peak: 0.6, attack: 0.02, filter: { type: 'bandpass', freq: [700, 2200], q: 0.9 } });
+      tone('sine', [190, 70], { at: 0.13, dur: 0.16, peak: 0.5 }); tone('square', [240, 160], { at: 0.13, dur: 0.05, peak: 0.12 });
+    },
+    whistle2() { // 体育教師の笛
+      for (let i = 0; i < 2; i++) tone('square', [2350, 2300], { at: i * 0.13, dur: i ? 0.22 : 0.09, peak: 0.05, attack: 0.01 });
+    },
+    chalk(fast) { hiss({ dur: fast ? 0.22 : 0.4, peak: 0.34, attack: 0.02, filter: { type: 'bandpass', freq: fast ? [3600, 1100] : [1300, 700], q: 1.4 } }); },
+    paper() { // 紙の束が落ちる
+      for (let i = 0; i < 4; i++) hiss({ at: i * 0.05, dur: 0.12, peak: 0.24, filter: { type: 'highpass', freq: [2600, 1600] } });
+      tone('sine', [140, 60], { dur: 0.22, peak: 0.4 });
+    },
+    popOut() { tone('sine', [320, 980], { dur: 0.12, peak: 0.3 }); hiss({ dur: 0.05, peak: 0.2, filter: { type: 'highpass', freq: [1800, 3000] } }); }, // カツラが飛び出す「ポンッ」
+    slip() { // つるっ：滑り笛が上がって落ちる
+      tone('sine', [520, 1900], { dur: 0.32, peak: 0.24, attack: 0.02 }); tone('sine', [1700, 260], { at: 0.36, dur: 0.5, peak: 0.2 });
+      tone('sine', [150, 50], { at: 0.4, dur: 0.2, peak: 0.45 });
+    },
+    correct() { // ピンポンピンポン! 100点
+      [0, 0.13, 0.26, 0.39].forEach((at, i) => { const n = i % 2 ? 12 : 16; tone('triangle', [semi(n + 5), semi(n + 5)], { at, dur: i === 3 ? 0.6 : 0.16, peak: 0.17, attack: 0.004 }); });
+    },
+    wrong() { for (const at of [0, 0.16]) tone('sawtooth', [150, 146], { at, dur: at ? 0.4 : 0.12, peak: 0.12 }); }, // ブブー
+    step(k) { hiss({ dur: 0.05, peak: 0.1, filter: { type: 'bandpass', freq: [k ? 1000 : 1250, 500], q: 1.2 } }); tone('sine', [k ? 180 : 210, 90], { dur: 0.05, peak: 0.12 }); }, // 上ばきの足音
+    sizzle() { // マグマが広がる：「べしゃっ、じゅうう」
+      tone('sine', [210, 60], { dur: 0.25, peak: 0.4 });
+      hiss({ dur: 1.1, peak: 0.26, filter: { type: 'highpass', freq: [1800, 4200] } });
+    },
     swell() { // 沖で波が立ち上がる：遠くから近づくうなり
       hiss({ dur: 3.4, peak: 0.5, attack: 2.2, filter: { type: 'lowpass', freq: [180, 900] } });
       tone('sine', [48, 74], { dur: 3.2, peak: 0.3, attack: 2 });
@@ -274,6 +319,7 @@ export function createSound(music) {
       setHum(backing ? HUM.withMusic : HUM.alone, 0.25);
     }),
     lane: shot(fx.lane),
+    ...Object.fromEntries(['chime', 'rattle', 'slide', 'whistle2', 'chalk', 'paper', 'popOut', 'slip', 'correct', 'wrong', 'step'].map((k) => [k, shot(fx[k])])),
     near: shot(fx.near),
     coin: shot(fx.coin),
     bank: shot(fx.bank),
@@ -290,6 +336,7 @@ export function createSound(music) {
     whistle: shot(fx.whistle),
     lock: shot(fx.lock),
     soup: shot(fx.soup),
+    rumble: shot(fx.rumble), fall: shot(fx.fall), thud: shot(fx.thud), sizzle: shot(fx.sizzle),
     swell: shot(fx.swell),
     surge: shot(fx.surge),
     tube: shot(fx.tube),

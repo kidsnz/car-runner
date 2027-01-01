@@ -62,4 +62,6 @@ export function createGarage(root, onChange) {
 
   render();
   onChange(paint);
+  /** 部品の呼び名を変える（学校では、ランドセル・帽子・くつ） */
+  return { names(list = PARTS.map((p) => p.label)) { partBtns.forEach((b, i) => { b.lastChild.textContent = list[i]; }); } };
 }

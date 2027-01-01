@@ -77,7 +77,7 @@ export class ShortcutRun extends Run {
   fill(g) {
     let a = 97 + g.n * 7919 + Math.round(g.tE * 1000);
     const rnd = () => ((a = (a * 16807) % 2147483647) / 2147483647);
-    const { react, changeTime } = this.cfg, end = g.tE + (g.tB - g.tE) / this.C.ratio;
+    const { react } = this.cfg, end = g.tE + (g.tB - g.tE) / this.C.ratio;
     g.end = end; g.list = []; g.coins = [];
     let free = 1;
     for (let t = g.tE + this.C.first; t < end - this.C.last; t += this.C.row) {
@@ -87,7 +87,7 @@ export class ShortcutRun extends Run {
         const o = this.make(this.kind(rnd()), lane, t);
         o.cut = true;
         o.tSee = Math.max(g.tE, this.timeAtGap(o, this.C.see)); o.tKnow = onGrid(o.tSee + react);
-        if (this.fair && !isFair(g.list, o, changeTime)) continue;
+        if (this.fair && !isFair(g.list, o, this.planTime)) continue;
         g.list.push(o); placed++;
       }
       if (placed) free = to;

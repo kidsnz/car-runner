@@ -94,6 +94,11 @@ export function createMusic(songs) {
     get key() { return (song()?.key?.(s.paint) ?? 0) + (s.star && song() ? song().starKey ?? 2 : 0); },
     get index() { return index; },
     /** 次の曲へ。最後の次は「なし」 */
+    /** 名前で選ぶ。前の版は番号で覚えていたので、数字ならその頃の並びで読む */
+    choose(saved) {
+      const name = /^\d+$/.test(saved ?? '') ? ['ハウス', 'Atari', 'D&B', 'なし'][+saved] : saved, i = songs.findIndex((s) => s.name === name);
+      this.select(name === 'なし' ? songs.length : Math.max(0, i));
+    },
     select(i) { index = ((i % (songs.length + 1)) + songs.length + 1) % (songs.length + 1); if (ctx) restart(); },
     restart() { if (ctx) restart(); },
     /**

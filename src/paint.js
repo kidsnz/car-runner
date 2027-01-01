@@ -26,7 +26,8 @@ export const pick = ({ body, roof, wheels }) => ({ body, roof, wheels });
 export function loadPaint(storage = globalThis.localStorage) {
   try {
     const saved = JSON.parse(storage.getItem(KEY));
-    if (saved && PARTS.every((p) => HEX.test(saved[p.id]))) return pick(saved);
+    // 塗る場所が増えても、選んだ色は残す。足りない場所だけ見本の色にする
+    if (saved && PARTS.some((p) => HEX.test(saved[p.id]))) return pick(Object.fromEntries(PARTS.map((p) => [p.id, HEX.test(saved[p.id]) ? saved[p.id] : PRESETS[0][p.id]])));
   } catch { /* 保存が壊れている・使えないときは見本の1つ目 */ }
   return pick(PRESETS[0]);
 }

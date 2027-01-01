@@ -28,6 +28,11 @@ import { createCarryView } from './carry-view.js';
 import { createRainbowView } from './rainbow-view.js';
 import { TubeRun } from './tube-run.js';
 import { createTubeView, phoneStage, videoAt } from './tube-view.js';
+import { VolcanoRun } from './volcano-run.js';
+import { createLavaView } from './volcano/lava-view.js';
+import { props as volcanoProps } from './volcano/props.js';
+import { createProps } from './prop-view.js';
+import { volcano } from './stages/volcano.js';
 import { playroom } from './stages/playroom.js';
 import { BossRun } from './boss.js';
 import { createBossView } from './boss-view.js';
@@ -39,7 +44,18 @@ import { house } from './songs/house.js';
 import { atari } from './songs/atari.js';
 import { dnb } from './songs/dnb.js';
 import { createGhosts } from './ghosts.js';
-import { COURSES, TA, TimeAttack, formatDelta, formatTime, ghostAt, loadRecords, saveRecord } from './timeattack.js';
+import { COURSES, TA, TimeAttack, formatDelta, formatTime, ghostAt, sig } from './timeattack.js';
+import { school } from './stages/school.js';
+import { schoolyard } from './stages/schoolyard.js';
+import { SchoolRun } from './school-run.js';
+import { createKid } from './school/kid.js';
+import { createDoors } from './school/doors.js';
+import { createTeacherView } from './school/teacher-view.js';
+import { createLessonView } from './school/lesson-view.js';
+import { createTestView } from './school/test-view.js';
+import { createHelpers } from './school/helpers-view.js';
+import { props as schoolProps } from './school/props.js';
+import { bestTime, inherit, loadRecords, saveRecord } from './records.js';
 import { loadPaint } from './paint.js';
 
 const $ = (id) => document.getElementById(id);
@@ -54,7 +70,7 @@ renderer.shadowMap.type = THREE.PCFShadowMap;
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 400);
-const STAGES = [day, beach, night, chinatown, phoneStage, skyStage, mountain, playroom, grey];
+const STAGES = [day, beach, night, chinatown, school, phoneStage, skyStage, mountain, volcano, playroom, grey];
 const world = createWorld(scene, STAGES);
 const traffic = createTraffic(scene);
 const cutView = createCutView(scene);
@@ -66,6 +82,10 @@ const waveNow = () => world.stage === beach; // 大波は夕焼けの海辺だ�
 let wave = null;
 const tubeNow = () => world.stage === phoneStage; // スワイプで場所が変わるのは「スマホの中」だけ
 let tube = null;
+const lavaNow = () => world.stage === volcano; // 噴石とマグマが降るのは「火山の中」だけ
+let lava = null, beasts = null, quake = 0; // quake = 地鳴りの揺れ
+const schoolNow = () => world.stage === school; // 学校の廊下だけ、車ではなく小学生が走る
+let hall = null; // 廊下に出る物をまとめて { doors, teachers, lessons, tests, helpers, props }
 let rice = null, bao = null; // 鍋と小籠包は、チャイナタウンを選んだときに初めて作る
 const forced = params.get('stage') === 'shortcut' ? shortcut : undefined; // 確認用：近道の中を見る
 const music = createMusic([house, atari, dnb]);
@@ -74,10 +94,22 @@ const ghosts = createGhosts(scene);
 let lion = null; // ライオンは、部屋に入ったときに初めて作る
 const items = createItems(scene);
 const car = createCar();
-const effects = createCarEffects(car.group);
 scene.add(car.group);
+const kid = createKid(), kidFx = new THREE.Group();
+kidFx.scale.set(0.85, 1.35, 0.42); kid.group.add(kidFx); kid.group.visible = false; scene.add(kid.group);
+let me = car; // いま走っている体（車か、小学生）
+const carEffects = createCarEffects(car.group), kidEffects = createCarEffects(kidFx, true), effects = { update(o) { (me === kid ? kidEffects : carEffects).update(o); } };
 let paint;
-createGarage($('paint'), (p) => { paint = p; car.setPaint(p); });
+const garage = createGarage($('paint'), (p) => {
+  paint = p; car.setPaint(p); kid.setPaint(p);
+  [p.body, p.roof, p.wheels].forEach((c, i) => { $('colors').querySelectorAll('i')[i].style.background = c; });
+});
+// スマホでは、色のつまみをふだんは畳んで、街と車を広く見せる
+function openColors(on) {
+  document.body.toggleAttribute('data-colors', on);
+  $('colors').setAttribute('aria-expanded', on); $('colors').lastElementChild.textContent = on ? '閉じる' : '色';
+}
+$('colors').onclick = () => openColors(!document.body.hasAttribute('data-colors'));
 
 // --- 画面の切り替え：garage（色と遊び方）→ play → crash / finish → result ---
 let screen, screenAt = 0, now = 0, run, paused = false, freeDist = 0;
@@ -87,42 +119,48 @@ let best = 0;
 try { best = +localStorage.getItem('car-runner:best') || 0; } catch { /* 保存なしで遊べる */ }
 let boss = false, bossBest = 0, glide = 0; // glide = 眠ったあと、車が止まるまでに進んだ距離
 try { bossBest = +localStorage.getItem('car-runner:boss') || 0; } catch { /* 同上 */ }
-const newRun = () => new (flyNow() ? SkyRun : gateNow() ? ShortcutRun : riceNow() ? RiceRun : waveNow() ? WaveRun : tubeNow() ? TubeRun : Run)({ seed: +params.get('seed') || (Math.random() * 2 ** 31) | 0, gate: gateNow() });
-const taId = (id) => (flyNow() ? `${id}:seed` : gateNow() ? `${id}:cut` : riceNow() ? `${id}:rice` : waveNow() ? `${id}:waves` : tubeNow() ? `${id}:tube` : id); // 近道や封鎖があるとタイムが変わるので、記録を分ける
+const newRun = () => new (flyNow() ? SkyRun : gateNow() ? ShortcutRun : riceNow() ? RiceRun : waveNow() ? WaveRun : tubeNow() ? TubeRun : lavaNow() ? VolcanoRun : schoolNow() ? SchoolRun : Run)({ seed: +params.get('seed') || (Math.random() * 2 ** 31) | 0, gate: gateNow() });
+// 記録の入れ物。コースが同じステージは同じ組。**名前は変えない**（コースの中身が変わっても、records.js が前の記録を残す）
+const groupNow = () => (flyNow() ? 'sky' : gateNow() ? 'cut' : riceNow() ? 'rice' : waveNow() ? 'waves' : tubeNow() ? 'tube' : lavaNow() ? 'lava' : schoolNow() ? 'school' : 'base');
+inherit(sig); // 前の形の入れ物に残っている記録を、一度だけ引き継ぐ
 
 function show(name) {
   screen = document.body.dataset.screen = name;
   screenAt = now;
 }
+const told = new Set();
 function start() {
   sound.unlock();
-  document.activeElement?.blur();
+  document.activeElement?.blur(); openColors(false);
   ta = null; glide = 0;
   boss = !!world.stage.boss;
   if (boss) run = new BossRun({ seed: +params.get('seed') || (Math.random() * 2 ** 31) | 0 });
   else if (course) {
-    const records = loadRecords(taId(course));
-    ta = new TimeAttack({ course: COURSES[course - 1], records, gate: gateNow(), rice: riceNow(), wave: waveNow(), tube: tubeNow() });
+    ta = new TimeAttack({ course: COURSES[course - 1], records: (plan) => loadRecords(groupNow(), course, plan), gate: gateNow(), rice: riceNow(), wave: waveNow(), tube: tubeNow(), lava: lavaNow(), school: schoolNow() });
     run = ta.run;
-    ghosts.setRecords(records);
-    setTrack(records);
+    ghosts.setRecords(ta.records);
+    setTrack(ta.records);
   } else run = newRun();
   ghosts.hide();
   rest = 0; lean = 0;
-  car.group.visible = true;
-  car.group.position.y = 0; pitch = 0;
+  me.group.visible = true;
+  me.group.position.y = kid.group.position.z = 0; pitch = 0;
   music.restart();
   $('count').textContent = '';
   $('warn').classList.remove('on');
   $('pops').replaceChildren();
   $('flash').className = '';
+  const tip = document.querySelector('.hint').textContent; // スマホでは、遊び方を走り始めに出す（同じ文は1回だけ）
+  $('tip').classList.remove('on');
+  if (!told.has(tip)) { told.add(tip); $('tip').textContent = tip; void $('tip').offsetWidth; $('tip').classList.add('on'); }
   show('play');
 }
 function finishTimeAttack() {
   const prev = ta.records[0], time = ta.finished;
-  saveRecord(taId(course), ta.record(loadPaint()));
+  saveRecord(groupNow(), course, ta.plan, ta.record(loadPaint()));
+  navigator.storage?.persist?.().catch(() => {}); // ブラウザーに「自動で消さないで」と頼む
   $('final').textContent = formatTime(time);
-  const vs = !prev ? '最初の記録。次はこの自分と競える' : ta.delta < 0 ? `過去の自分に ${Math.abs(ta.delta).toFixed(2)} 秒勝った` : `最速の自分まで あと ${ta.delta.toFixed(2)} 秒`;
+  const vs = !prev ? '最初の記録。次はこの自分と競える' : ta.delta < 0 ? `${prev.old ? '前のコースの自分' : '過去の自分'}に ${Math.abs(ta.delta).toFixed(2)} 秒勝った` : `${prev.old ? '前のコースの自分' : '最速の自分'}まで あと ${ta.delta.toFixed(2)} 秒`;
   $('detail').textContent = `${vs}\nすり抜け ${run.nearCount}　衝突 ${ta.crashes}`;
   drawModes();
   show('result');
@@ -139,7 +177,7 @@ function finish() {
   const record = run.score > best;
   if (record) { best = run.score; try { localStorage.setItem('car-runner:best', best); } catch { /* 同上 */ } }
   $('final').textContent = run.score.toLocaleString();
-  $('detail').textContent = `${record ? '自己ベスト更新' : `ベスト ${best.toLocaleString()}`}\nすり抜け ${run.nearCount}　コイン ${run.coinCount}`;
+  $('detail').textContent = `${schoolNow() ? 'つかまった! 廊下に立ってなさい。\n' : ''}${record ? '自己ベスト更新' : `ベスト ${best.toLocaleString()}`}\nすり抜け ${run.nearCount}　コイン ${run.coinCount}`;
   drawModes();
   show('result');
 }
@@ -197,6 +235,11 @@ canvas.addEventListener('pointerdown', (e) => {
 canvas.addEventListener('pointermove', (e) => { // 指を離すのを待たず、動いた瞬間に曲がる
   if (swipe?.id !== e.pointerId) return;
   const x = e.clientX, y = e.clientY;
+  if (screen === 'garage') { // 街を横へ払うと、次の街
+    const d = x - swipe.x;
+    if (!swipe.done && Math.abs(d) > 40 && Math.abs(d) > Math.abs(y - swipe.y)) { swipe.done = true; setStage(world.index - Math.sign(d)); }
+    return;
+  }
   if (swipe.y - y > 34 && swipe.y - y > Math.abs(x - swipe.x) * 1.2) { jump(); swipe.y = -1e9; return; } // 上へ払う
   // 1回払うと1車線。指をつけたまま戻せば、逆へもう1回
   if (swipe.dir && (x - swipe.x) * swipe.dir > 0) swipe.x = x;
@@ -205,10 +248,10 @@ canvas.addEventListener('pointermove', (e) => { // 指を離すのを待たず�
   steer(dir);
   swipe.dir = dir; swipe.x = x;
 });
-for (const type of ['pointerup', 'pointercancel']) addEventListener(type, (e) => { if (swipe?.id === e.pointerId) swipe = null; });
+for (const type of ['pointerup', 'pointercancel']) addEventListener(type, (e) => { if (swipe?.id !== e.pointerId) return; if (screen === 'garage' && !swipe.done) openColors(false); swipe = null; });
 canvas.addEventListener('touchstart', (e) => { if (screen === 'play') e.preventDefault(); }, { passive: false }); // 端からの「戻る」を防ぐ
 $('start').onclick = $('again').onclick = start;
-$('recolor').onclick = () => { run = ta = null; boss = false; ghosts.hide(); car.group.visible = true; show('garage'); };
+$('recolor').onclick = () => { run = ta = null; boss = false; ghosts.hide(); me.group.visible = true; kid.group.position.z = 0; show('garage'); };
 $('pause').onclick = () => { sound.unlock(); setPaused(false); };
 const muteLabel = () => { $('mute').textContent = sound.muted ? '音 オフ' : '音 オン'; };
 $('mute').onclick = () => { sound.unlock(); sound.setMuted(!sound.muted); muteLabel(); $('mute').blur(); };
@@ -227,11 +270,24 @@ function setStage(i) {
     for (const v of [rice, bao]) v.warm(() => renderer.render(scene, camera));
   } else { rice?.hide(); bao?.hide(); }
   if (waveNow()) { wave ??= createWaveView(scene); wave.warm(() => renderer.render(scene, camera)); } else wave?.hide();
+  me = schoolNow() ? kid : car; car.group.visible = me === car; kid.group.visible = me === kid;
+  ghosts.as(schoolNow() ? 'kid' : 'car');
+  garage.names(schoolNow() ? ['ランドセル', '帽子', 'くつ'] : undefined);
+  $('start').textContent = schoolNow() ? 'にげる' : '走る';
+  if (schoolNow()) {
+    hall ??= { doors: createDoors(scene), teachers: createTeacherView(scene), lessons: createLessonView(scene), tests: createTestView(scene), helpers: createHelpers(scene), props: createProps(scene, [schoolProps]) };
+    Object.values(hall).reduceRight((next, v) => () => v.warm(next), () => renderer.render(scene, camera))();
+    world.show(schoolyard); renderer.compile(scene, camera); world.show(); // 飛び出した瞬間に止まらないよう、先に作っておく
+  } else if (hall) for (const v of Object.values(hall)) v.hide();
   document.body.toggleAttribute('data-tube', tubeNow());
   if (tubeNow()) {
     tube ??= createTubeView(scene, { caption: $('clip'), by: $('clip').children[0], title: $('clip').children[1], views: $('clip').children[2], bar: $('clipbar').firstElementChild });
     tube.warm(world, renderer, camera);
   } else tube?.hide();
+  if (lavaNow()) {
+    lava ??= createLavaView(scene); beasts ??= createProps(scene, [volcanoProps]);
+    lava.warm(() => beasts.warm(() => renderer.render(scene, camera)));
+  } else { lava?.hide(); beasts?.hide(); }
   if (ready) drawModes(); // 峠道とチャイナタウンは記録が別なので、書き直す
   if (flyNow()) { plane ??= createPlaneView(scene); herd ??= createCarryView(scene); rainbow ??= createRainbowView(scene); plane.warm(() => herd.warm(() => rainbow.warm(() => renderer.render(scene, camera)))); } else { plane?.hide(); herd?.hide(); rainbow?.hide(); }
   if (caveNow()) { world.show(shortcut); renderer.compile(scene, camera); world.show(); } // 飛び込んだ瞬間に止まらないよう、先に作っておく
@@ -250,10 +306,10 @@ const songLabel = () => { $('song').textContent = `♪ ${music.name}`; };
 $('song').onclick = () => {
   sound.unlock();
   music.select(music.index + 1);
-  try { localStorage.setItem('car-runner:song', music.index); } catch { /* 保存なしで遊べる */ }
+  try { localStorage.setItem('car-runner:song', music.name); } catch { /* 保存なしで遊べる */ }
   songLabel(); $('song').blur();
 };
-try { music.select(+localStorage.getItem('car-runner:song') || 0); } catch { /* 1曲目から */ }
+try { music.choose(localStorage.getItem('car-runner:song')); } catch { /* 1曲目から */ }
 songLabel();
 $('garage').addEventListener('pointerdown', () => sound.unlock()); // 色を選びながら曲が聞ける
 document.addEventListener('visibilitychange', () => {
@@ -270,13 +326,14 @@ const modeBtns = [0, ...COURSES.map((c) => c.id)].map((id) => {
 });
 function drawHint() {
   const coarse = matchMedia('(pointer: coarse)').matches;
-  document.querySelector('.hint').textContent = world.stage.boss
+  document.querySelector('.hint').textContent = schoolNow() ? `${coarse ? '左右スワイプ' : '← →'}でにげる。${coarse ? '上スワイプ' : '同時押し'}でジャンプ。0点のテストは踏むと100点になって、校庭への近道が開く。`
+    : world.stage.boss
     ? `影が出た車線から逃げ、${coarse ? 'ゲージが溜まったら上スワイプ' : 'ゲージが溜まったら ← → 同時押し'}か矢印の台で、伏せた頭に飛び乗ってなでる。`
     : `${coarse ? '左右スワイプで車線、ゲージが溜まったら上スワイプでジャンプ。' : '← → で車線、ゲージが溜まったら同時押しでジャンプ。'}${course ? 'ぎりぎりで抜けるほど加速。' : 'ぎりぎりで抜けると点。'}`;
 }
 function drawModes() {
   modeBtns.forEach((b, id) => {
-    const top = id ? loadRecords(taId(id))[0]?.time : best;
+    const top = id ? bestTime(groupNow(), id) : best;
     b.innerHTML = `${id ? `コース${id}` : 'エンドレス'}<small>${!top ? '－' : id ? formatTime(top) : top.toLocaleString()}</small>`;
     b.setAttribute('aria-pressed', id === course);
   });
@@ -319,6 +376,44 @@ function handleBoss(e) { // ボス戦だけの言葉と音。扱ったら true
   else return false;
   return true;
 }
+const SUBJECT = { math: '算数', science: '理科', music: '音楽', pe: '体育' };
+const SCHOOL_SAY = { teacher: '先生が来る!', staff: '職員室だ!! 先生だらけ', chalk: 'チョークが飛んでくる!', test: '抜き打ちテスト!', wig: '校長先生だ!' };
+const SCHOOL_WON = { teacher: 'にげきった!', staff: '職員室を突破!!', chalk: 'チョークをかわした!', test: 'テストからにげた!', lesson: '授業からにげた!', wig: 'カツラをよけた!' };
+function handleSchool(e) { // 学校だけの言葉と音。扱ったら true
+  const side = e.side || 0;
+  if (e.type === 'event') { if (e.kind === 'lesson') sound.chime(); warn(e.kind === 'lesson' ? `${SUBJECT[e.subject]}の授業だ!` : SCHOOL_SAY[e.kind]); }
+  else if (e.type === 'rattle') sound.rattle();
+  else if (e.type === 'door') { sound.slide(); kick = 0.8; if (e.who === 'pe') sound.whistle2(); }
+  else if (e.type === 'mark') sound.fall();
+  else if (e.type === 'out') {
+    if (e.kind === 'test') sound.paper(); else if (e.kind === 'chalk') sound.chalk(e.who === 'pe'); else if (e.kind === 'lesson') sound.thud(); else if (e.kind !== 'wig') sound.bump();
+    if (e.kind === 'teacher' || e.kind === 'staff') pop(['こらー!', '待ちなさい!', '宿題は!?', 'ろうかは走らない!'][(e.k + run.sets.length + Math.floor(run.t)) % 4], side + 1, true);
+  }
+  else if (e.type === 'pop') sound.popOut();
+  else if (e.type === 'slip') { sound.slip(); $('pops').replaceChildren(); pop('つるっ!', run.to); if (e.lost) pop(`−${e.lost.toLocaleString()}`, 1, true); kick = 2; }
+  else if (e.type === 'survive') { sound.bank(); $('pops').replaceChildren(); const word = SCHOOL_WON[e.kind]; pop(ta ? word : `${word} +${e.points}`, 1); }
+  else if (e.type === 'enemy') { sound.horn(); warn('0点のテストだ! 踏め!'); }
+  else if (e.type === 'beat') { sound.correct(); $('pops').replaceChildren(); pop(ta ? '100点!!' : `100点!! +${e.points.toLocaleString()}`, 1); kick = 2.5; }
+  else if (e.type === 'smash' && e.on === 'monster') { sound.smash(); sound.wrong(); pop('0点のまま…', 1); kick = 1; }
+  else if (e.type === 'over' && e.on === 'teacher') pop(ta ? '馬とび!' : `馬とび! +${e.points}`, e.lane, true);
+  else if (e.type === 'boom') { sound.slide(); sound.bank(); pop('近道が開いた! 右へ', 2); kick = 1.5; }
+  else if (e.type === 'enter') { sound.dash(); flash('out'); $('pops').replaceChildren(); pop('校庭だ!', 1); }
+  else if (e.type === 'item' && e.item !== 'jump') { sound.item(); if (e.item === 'dash') sound.dash(); pop(e.item === 'dash' ? '給食パワー!' : 'ばんそうこう!', run.to); kick = 1; }
+  else if (e.type === 'guard') { sound.guard(); pop('ばんそうこうが守った', 1, true); }
+  else if (e.type === 'crash' && !ta) { sound.crash(); $('pops').replaceChildren(); show('crash'); }
+  else if (e.type === 'crash') { sound.crash(); pop('つかまった!', run.to, true); hitAt = now; }
+  else return false;
+  return true;
+}
+let stride = 0, strideN = 0; // 足音：2.6 m ごと
+function poseKid(d, vy = 0) { // 小学生の体の動き
+  if (me !== kid) return;
+  const running = run && screen !== 'garage', W = run?.slipUntil - run?.slipFrom;
+  stride += d; if (running && screen === 'play' && !run.air && !run.slipping && stride > 2.6) { stride %= 2.6; sound.step(strideN++ % 2); }
+  kid.pose({ time: now, idle: !running, air: running && run.y > 0.05 ? Math.min(1, run.y / 0.6) : 0, vy,
+    slip: running && run.slipping ? (run.t - run.slipFrom) / W : -1, wig: !!(running && run.t < run.wigUntil), dash: running && run.dashing ? 1 : 0, lean: running ? lean : 0,
+    crash: screen === 'crash' ? Math.min(1, (now - screenAt) / 0.45) : 0, caught: screen === 'result' && !ta });
+}
 let kick = 0;
 function flash(kind) { // 近道に出入りする瞬間：入るときは闇、出るときは光
   const el = $('flash');
@@ -332,6 +427,7 @@ function warn(text = '敵が来た!') { // 敵が来た合図。文字は1回だ
 const FACES = { near: 'wow', beat: 'laugh', stomp: 'laugh', smash: 'laugh', crash: 'laugh', bump: 'ouch', enemy: 'wow' }; // 見ている人の顔
 function handle(events) {
   for (const e of events) {
+    if (schoolNow() && handleSchool(e)) continue;
     if (tubeNow() && FACES[e.type]) tube.react(FACES[e.type], now, e.type === 'crash' ? 2.4 : 1.1);
     if (boss && handleBoss(e)) continue;
     if (ta && e.type === 'count') {
@@ -375,6 +471,10 @@ function handle(events) {
     else if (e.type === 'swipe') { sound.lane(); sound.dash(); kick = 1.2; }
     else if (e.type === 'ad') { sound.item(); warn('広告です。スキップへ!'); tube.react('ouch', now, 1.6); }
     else if (e.type === 'skip') { sound.near(run.chain, 0); $('pops').replaceChildren(); pop(ta ? 'スキップ!' : `スキップ! +${e.points}`, 1); }
+    else if (e.type === 'erupt') { sound.rumble(e.big); warn(e.big ? '大噴火だ!!' : '噴火! 赤い印を避けろ'); quake = e.big ? 1 : 0.55; }
+    else if (e.type === 'mark') sound.fall();
+    else if (e.type === 'lava') { if (e.kind === 'bomb') sound.thud(); else sound.sizzle(); quake = Math.max(quake, e.kind === 'bomb' ? 0.5 : 0.25); kick = 1; }
+    else if (e.type === 'survive') { sound.bank(); $('pops').replaceChildren(); const word = e.big ? '大噴火を抜けた!' : 'かわしきった!'; pop(ta ? word : `${word} +${e.points}`, 1); }
     else if (e.type === 'boom' && flyNow()) { sound.swell(); warn('飛行機が来た! 右へ'); }
     else if (e.type === 'boom') { sound.smash(); sound.crash(); pop('旧道が開いた! 右へ', 2); kick = 2.5; }
     else if (e.type === 'take') { if (flyNow()) sound.jump(); else sound.lane(); kick = 1.5; }
@@ -450,7 +550,7 @@ function moveCamera(dt) {
       wantPos.set(0, y, back); wantAim.set(0, y, 0);
     }
   } else {
-    const { x, y } = boss && run.won ? car.group.position : run;
+    const { x, y } = boss && run.won ? me.group.position : run;
     const s = calm.matches ? 0 : speed01();
     const tall = THREE.MathUtils.clamp((1 - aspect) / 0.5, 0, 1); // 縦長の画面では引いて3車線を収める
     wantPos.set(x * (0.6 + tall * 0.2), 4.6 + tall * 1.4, 8 + tall * 1.5);
@@ -464,6 +564,7 @@ function moveCamera(dt) {
       wantAim.y += (run.rideAt(r, run.dist() + 12) * 0.75 + y * 0.25 + 0.4 - wantAim.y) * k;
     }
     if (run.taking) { const side = x - 3.4; wantPos.x += side * 0.45; wantAim.x += side * 0.75; } // 旧道の入口へ、車と一緒に寄る
+    if (lavaNow()) wantAim.y += 1.1; // 降ってくる物が見えるように、少し見上げる
     const ahead = road(26); // カーブと坂の先を見る
     wantAim.x += lookX(); wantAim.y += ahead.y * 0.8;
     if (!calm.matches) bank = road(6).curve * 7;
@@ -473,6 +574,7 @@ function moveCamera(dt) {
   camReady = true;
   camPos.lerp(wantPos, k); camAim.lerp(wantAim, k); fov += (wantFov - fov) * Math.min(1, dt * 6); lift += (wantLift - lift) * k;
   camera.position.copy(camPos); camera.lookAt(camAim);
+  if (quake > 0.02 && !calm.matches) { camera.position.x += Math.sin(now * 61) * 0.09 * quake; camera.position.y += Math.sin(now * 47 + 1) * 0.11 * quake; }
   roll += (bank - roll) * Math.min(1, dt * 5); camera.rotateZ(-roll); // 体ごと内側へ傾く
   camera.fov = fov;
   if (lift > 0.001) camera.setViewOffset(innerWidth, innerHeight, 0, lift * innerHeight, innerWidth, innerHeight);
@@ -531,7 +633,7 @@ let hitAt = -9;
 /** n 本目の動画の世界を用意する。shiftY = 見ている人の顔をずらす量（画面が流れる間） */
 function showVideo(n, shiftY = 0) {
   world.show(videoAt(run.clips[n].place));
-  world.update(run.dist(), now, car.group.position);
+  world.update(run.dist(), now, me.group.position);
   tube.sync(run, now, shiftY); items.sync(run, now);
 }
 function draw() {
@@ -540,20 +642,20 @@ function draw() {
 }
 function tick(dt) {
   now += dt;
-  kick *= Math.exp(-dt * 5);
+  kick *= Math.exp(-dt * 5); quake *= Math.exp(-dt * 2.6);
   if (screen === 'garage') {
     freeDist += dt * 6;
-    car.group.position.x = 0;
-    car.group.rotation.set(0, now * 0.6, 0);
-    car.chassis.rotation.set(0, 0, 0);
-    car.roll(dt * 6);
+    me.group.position.x = 0;
+    me.group.rotation.set(0, now * 0.6, 0);
+    me.chassis.rotation.set(0, 0, 0);
+    me.roll(dt * 6); poseKid(dt * 6);
     world.show(forced);
     world.update(freeDist + (tubeNow() ? 262 : 0), now); // スマホの中は、顔の前に門が来ない所を見せる
     if (caveNow()) cutView.sync(null, freeDist, now); else cutView.hide();
-    plane?.hide(); herd?.hide(); rainbow?.hide();
-    car.group.position.y = 0;
+    plane?.hide(); herd?.hide(); rainbow?.hide(); if (hall) for (const v of Object.values(hall)) v.hide();
+    me.group.position.y = 0;
     if (tubeNow()) tube.sync(null, now); else tube?.hide();
-    traffic.sync(null, now); items.sync(null, now); rice?.hide(); bao?.hide(); wave?.hide();
+    traffic.sync(null, now); items.sync(null, now); rice?.hide(); bao?.hide(); wave?.hide(); lava?.hide(); beasts?.hide();
     effects.update({ shield: false, dash: 0, time: now });
     if (world.stage.boss) lion.sync(null, now);
     sound.engine(0, false);
@@ -567,50 +669,54 @@ function tick(dt) {
       lean += (THREE.MathUtils.clamp(vx / 30, -1, 1) - lean) * Math.min(1, dt * 18);
       const vy = dt ? (run.y - y0) / dt : 0;
       pitch += (THREE.MathUtils.clamp(vy / 40, -0.3, 0.3) - pitch) * Math.min(1, dt * 14); // 上りは鼻を上げ、下りは下げる
-      car.group.position.set(run.x, run.y, 0);
+      me.group.position.set(run.x, run.y, 0);
       if (boss && run.won) { // 眠ったライオンの横に、そっと降りて停まる
         const k = THREE.MathUtils.smoothstep(now - screenAt, 0, screen === 'result' ? 0.001 : 1.3);
-        car.group.position.set(THREE.MathUtils.lerp(run.x, -3.4, k), run.y * (1 - k * k), 0);
+        me.group.position.set(THREE.MathUtils.lerp(run.x, -3.4, k), run.y * (1 - k * k), 0);
       }
-      car.group.rotation.set(pitch, -lean * 0.22, 0);
+      me.group.rotation.set(pitch, -lean * 0.22, 0);
       const { curve } = road();
-      car.chassis.rotation.set(0, 0, lean * 0.13 + curve * 9); // カーブでは外へ傾く
-      car.roll((run.dist() - d0) * (run.carry && !run.riding ? 0.15 : 1)); // 吊られている間は、車輪がゆっくり空回りする
+      me.chassis.rotation.set(0, 0, lean * 0.13 + curve * 9); // カーブでは外へ傾く
+      me.roll((run.dist() - d0) * (run.carry && !run.riding ? 0.15 : 1)); // 吊られている間は、車輪がゆっくり空回りする
+      poseKid(run.dist() - d0, vy);
       drawHud();
       handle((ta || run).takeEvents());
       if (ta) {
         const p = (now - hitAt) / TA.crashStop; // ぶつかったら1回転して復帰、無敵の間は点滅
-        if (p < 1 && !calm.matches) car.group.rotation.y += Math.PI * 2 * (1 - (1 - p) ** 3);
-        car.group.visible = screen === 'finish' || !run.safe || p < 1 || (now * 3) % 1 < 0.6;
+        if (p < 1 && !calm.matches) me.group.rotation.y += Math.PI * 2 * (1 - (1 - p) ** 3);
+        me.group.visible = screen === 'finish' || !run.safe || p < 1 || (now * 3) % 1 < 0.6;
         if (screen === 'finish' && now - screenAt > 0.9) finishTimeAttack();
       }
     } else if (screen === 'crash') {
-      const p = Math.min(1, (now - screenAt) / 0.45);
-      if (!calm.matches) {
-        car.group.rotation.set(0, lean + p * 0.7, 0);
-        car.chassis.rotation.set(-Math.sin(p * Math.PI) * 0.35, 0, 0);
+      const p = me === kid ? (now - screenAt) / 0.45 : Math.min(1, (now - screenAt) / 0.45);
+      if (!calm.matches && me === car) {
+        me.group.rotation.set(0, lean + p * 0.7, 0);
+        me.chassis.rotation.set(-Math.sin(p * Math.PI) * 0.35, 0, 0);
       }
-      if (p >= 1) finish();
-    }
+      if (me === kid) { me.group.rotation.set(0, 0, 0); me.chassis.rotation.set(0, 0, 0); me.group.position.z = 2.3 * Math.min(1, p) * (2 - Math.min(1, p)); poseKid(0); } // ぶつかった相手から手前へはね返る
+      if (p >= (me === kid ? 2.4 : 1)) finish();
+    } else if (screen === 'result') poseKid(0);
     if (boss) {
       const wonFor = run.won ? now - screenAt : 0;
-      if (run.won) { const v = 32 * Math.exp(-wonFor * 2.2); glide += v * dt; car.roll(v * dt); }
+      if (run.won) { const v = 32 * Math.exp(-wonFor * 2.2); glide += v * dt; me.roll(v * dt); }
       lion.sync(run, now, screen === 'result' ? 9 : wonFor);
       if (screen === 'finish' && wonFor > 3) finishBoss();
     }
-    if (tubeNow()) { showVideo(run.clip.n); tube.hud(run); if (tube.swiping(run)) car.group.position.y += 0.5 * Math.sin(Math.PI * Math.min(1, tube.swiping(run))); }
-    else if (flyNow()) { plane.sync(run, now); herd.sink = plane.shift(run); herd.sync(run, now, car.group.position); rainbow.sync(run, now, car.group.position); world.update(run.roadDist, now, car.group.position, { ...herd.sink, ...herd.scenery(run) }); }
+    if (tubeNow()) { showVideo(run.clip.n); tube.hud(run); if (tube.swiping(run)) me.group.position.y += 0.5 * Math.sin(Math.PI * Math.min(1, tube.swiping(run))); }
+    else if (flyNow()) { plane.sync(run, now); herd.sink = plane.shift(run); herd.sync(run, now, me.group.position); rainbow.sync(run, now, me.group.position); world.update(run.roadDist, now, me.group.position, { ...herd.sink, ...herd.scenery(run) }); }
     else {
-      world.show(run.inside ? shortcut : forced);
-      world.update(run.inside ? run.insideDist : run.dist() + glide, now, car.group.position);
+      world.show(run.inside ? (schoolNow() ? schoolyard : shortcut) : forced);
+      world.update(run.inside ? run.insideDist : run.dist() + glide, now, me.group.position);
     }
     if (caveNow()) cutView.sync(run, run.dist(), now); else cutView.hide();
     if (waveNow()) wave.sync(run, now);
     if (riceNow()) { rice.sync(run, now); if (screen === 'result') bao.hide(); else bao.sync(run, now); }
-    traffic.sync(tubeNow() ? null : run, now); items.sync(run, now);
+    if (lavaNow()) { lava.sync(run, now); beasts.sync(run, now); }
+    if (schoolNow()) { for (const k of ['doors', 'teachers', 'lessons', 'tests', 'helpers']) hall[k].sync(run, now); hall.props.sync(run, now, (o) => (run.inside || o.beat || o.cut || o.gate ? -1 : 0)); }
+    traffic.sync(tubeNow() || lavaNow() || schoolNow() ? null : run, now); items.sync(run, now, schoolNow() ? (type) => type !== 'jump' : null);
     effects.update({ shield: run.shield, dash: run.dashing ? Math.min(1, (run.dashUntil - run.t) / 0.5) : 0, time: now });
     if (ta) ghosts.sync(ta);
-    sound.engine(Math.min(1, speed01()), screen === 'play' || screen === 'finish');
+    sound.engine(Math.min(1, speed01()), me === car && (screen === 'play' || screen === 'finish'));
   }
   moveCamera(dt);
 }

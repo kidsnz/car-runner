@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CFG } from './config.js';
+import { createProps } from './prop-view.js';
 import { TUBE } from './tube-run.js';
 import { catVideo } from './stages/tube-cat.js';
 import { foodVideo } from './stages/tube-food.js';
@@ -43,14 +44,7 @@ const smooth = (k) => { const c = Math.min(1, Math.max(0, k)); return c * c * (3
 export function createTubeView(scene, dom) {
   const root = new THREE.Group(); root.visible = false; scene.add(root);
 
-  // --- 障害物：場所と種類ごとに使い回す ---
-  const free = new Map(), active = new Map();
-  const take = (key) => {
-    const list = free.get(key) || free.set(key, []).get(key);
-    if (list.length) return list.pop();
-    const [place, type] = key.split(':'), made = PLACES[place].props[type]();
-    root.add(made.group); return { key, ...made, seen: 0 };
-  };
+  const actors = createProps(scene, PLACES.map((p) => p.props)); // 障害物
 
   // --- 広告：1車線に1枚。通れる車線には「スキップ」の門 ---
   const boxGeo = new THREE.BoxGeometry(1, 1, 1), dark = new THREE.MeshStandardMaterial({ color: '#17171c', roughness: 0.6 });
@@ -98,8 +92,7 @@ export function createTubeView(scene, dom) {
   const sun = new THREE.DirectionalLight('#ffffff', 2.2); sun.position.set(-3, 5, 8); over.add(new THREE.HemisphereLight('#ffffff', '#b08a90', 2), sun, thumb.group);
 
   let current = null, frame = 0, captioned = null, seen = 0;
-  function release(e) { e.group.visible = false; e.group.rotation.set(0, 0, 0); active.delete(e.id); free.get(e.key).push(e); }
-  const hide = () => { root.visible = false; for (const e of [...active.values()]) release(e); dom.caption.classList.remove('on'); dom.bar.style.transform = 'scaleX(0)'; captioned = null; };
+  const hide = () => { root.visible = false; actors.hide(); dom.caption.classList.remove('on'); dom.bar.style.transform = 'scaleX(0)'; captioned = null; };
 
   /** いまの時刻でのスワイプの進み。0 = していない */
   const swiping = (run) => { const c = run?.clips && run.clip; if (!c?.n) return 0; const k = (run.t - c.at) / TUBE.swipe; return k < 1 ? Math.max(0.001, ease(k)) : 0; };
@@ -124,23 +117,9 @@ export function createTubeView(scene, dom) {
     for (const a of adPool) a.g.visible = false;
     for (const s of skips) s.g.visible = false;
     likes.count = 0;
-    if (run !== current) { for (const e of [...active.values()]) release(e); current = run; }
-    if (!run?.clips) return;
+    if (!run?.clips) return void actors.sync(null, time);
 
-    for (const o of run.obstacles) {
-      if (o.shadow || o.type === 'ad' || run.offScreen(o.ta)) continue;
-      const s = o.smash ? run.t - o.smash.t : 0, d = run.gapTo(o);
-      if (s > 1.1 || d < -25 || d > CFG.view) continue;
-      let e = active.get(o.id);
-      if (!e) { e = take(`${run.clipAt(o.ta).place}:${o.type}`); e.id = o.id; e.group.visible = true; active.set(o.id, e); }
-      e.seen = frame;
-      const g = e.group, enemy = o.type === 'monster', sliding = enemy && o.slide && t > o.slide.at - 0.25 && t < o.slide.end, side = o.slide ? Math.sign(o.lane - o.slide.from) : 0;
-      g.position.set(enemy ? run.monsterX(o) : run.laneX(o.lane), 0, -d);
-      g.rotation.set(0, sliding ? -side * 0.14 : 0, sliding ? side * 0.07 : 0);
-      e.update(time + (o.id % 7) * 0.37, { gap: Math.max(0, d), slide: sliding ? side : 0 });
-      if (o.smash) { g.position.x += o.smash.side * s * 11; g.position.y = 11 * s - 10 * s * s; g.position.z = Math.min(g.position.z, -4) - s * 22; g.rotation.set(-s * 7, s * 5 * o.smash.side, s * 4); }
-    }
-    for (const e of [...active.values()]) if (e.seen !== frame) release(e);
+    actors.sync(run, time, (o) => (o.type === 'ad' || run.offScreen(o.ta) ? -1 : run.clipAt(o.ta).place));
 
     let used = 0, gates = 0;
     for (const ad of run.ads) {
@@ -182,12 +161,10 @@ export function createTubeView(scene, dom) {
       const draw = () => renderer.render(scene, camera);
       for (const m of [...adFaces, ...counts.map((map) => ({ map }))]) renderer.initTexture(m.map);
       root.visible = true; likes.count = 1; likes.setMatrixAt(0, m4.makeTranslation(0, 1, -20));
-      const made = PLACES.flatMap((p, i) => Object.keys(p.props).flatMap((type) => { const list = [take(`${i}:${type}`), take(`${i}:${type}`)]; for (const e of list) e.group.visible = true; return list; }));
       for (const a of adPool) a.g.visible = true; for (const s of skips) s.g.visible = true;
       const culled = []; root.traverse((o) => { if (o.frustumCulled) { culled.push(o); o.frustumCulled = false; } }); // 画面の外にあっても描く
-      for (const v of VIDEOS) { world.show(v); for (const d of [0, 120, 240, 360]) { world.update(d, 0); draw(); } } // 1周ぶん全部
+      for (const v of VIDEOS) { world.show(v); for (const d of [0, 120, 240, 360]) { world.update(d, 0); if (d) draw(); else actors.warm(draw); } } // 1周ぶん全部
       for (const o of culled) o.frustumCulled = true;
-      for (const e of made) { e.group.visible = false; free.get(e.key).push(e); }
       world.show(); hide();
       thumb.update(1); renderer.autoClear = false; renderer.render(over, overCam); renderer.autoClear = true;
     },

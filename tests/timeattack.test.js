@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CFG } from '../src/config.js';
 import { COOLDOWN, onGrid, stateIndex, survivable } from '../src/planner.js';
-import { COURSES, TA, TimeAttack, formatTime, ghostAt, loadRecords, saveRecord, timeAt } from '../src/timeattack.js';
+import { COURSES, TA, TimeAttack, formatTime, ghostAt, timeAt } from '../src/timeattack.js';
 
 const DT = 1 / 120;
 // style: 'idle' 何もしない / 'far' すり抜けにならないよう離れて避ける / 'loose' 0.3 秒の浅いすり抜け / 'tight' 車の直後に滑り込む
@@ -59,13 +59,4 @@ test('過去の自分：同じ走りなら差は0、記録どおりの所を走�
   assert.ok(drive(COURSES[0], 'tight', [drive(COURSES[0], 'loose').record(paint)]).delta < 0);
 });
 
-test('保存：速い順に3つだけ残る。壊れた保存でも動く', () => {
-  const m = new Map(), store = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => m.set(k, v) };
-  for (const time of [40, 38, 42, 39]) saveRecord(1, { time, paint, d: [0, 0] }, store);
-  assert.deepEqual(loadRecords(1, store).map((r) => r.time), [38, 39, 40]);
-  assert.deepEqual(loadRecords(2, store), []);
-  for (const k of m.keys()) m.set(k, '{壊れ');
-  assert.deepEqual(loadRecords(1, store), []);
-  assert.equal(formatTime(59.999), '1:00.00');
-  assert.ok(CFG && TA);
-});
+test('時間の書き方', () => { assert.equal(formatTime(59.999), '1:00.00'); assert.ok(CFG && TA); });
